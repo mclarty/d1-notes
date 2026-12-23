@@ -163,6 +163,7 @@ let persistInFlight: Promise<void> | null = null;
 let persistAgain = false;
 let globalsBound = false;
 let boundNoteId: string | null = null;
+let editorMountGeneration = 0;
 let hydratingEditor = false;
 let pendingDraft: NoteDraft | null = null;
 let editorBaseline: NoteFields | null = null;
@@ -1146,15 +1147,16 @@ function bindEditorDropTarget() {
 async function mountCurrentNoteEditor() {
   const host = document.querySelector<HTMLElement>("#noteEditor");
   if (!host) {
+    editorMountGeneration += 1;
     await destroyNoteEditor();
     return;
   }
   hydratingEditor = true;
-  const mountedFor = boundNoteId;
+  const mountGeneration = ++editorMountGeneration;
   await mountNoteEditor(host, state.draftMarkdown, {
     onChange: (markdown) => {
       if (hydratingEditor) return;
-      if (!mountedFor || mountedFor !== boundNoteId || mountedFor !== state.selectedNoteId) return;
+      if (mountGeneration !== editorMountGeneration) return;
       if (!editorBindingMatches(boundNoteId, state.selectedNoteId)) return;
       const next = currentEditorFields({ markdown });
       if (!shouldAcceptEditorChange({
@@ -1304,9 +1306,6 @@ async function startNewNote() {
   state.draftTagInput = "";
   state.draftSlug = "";
   state.saveState = "idle";
-  if (state.selectedCollectionId === "all" && state.collections[0]) {
-    state.selectedCollectionId = state.collections[0].id;
-  }
   state.draftCollectionId =
     state.selectedCollectionId === "all" ? state.collections[0]?.id ?? "" : state.selectedCollectionId;
   bindEditorToNote("new", currentEditorFields());
@@ -1458,17 +1457,27 @@ async function persistCapturedDraft() {
     };
     state.decrypted.set(cached.id, cached);
     await putCachedNote(cached);
-    if (pendingDraft?.id === targetId || pendingDraft?.id === "new") pendingDraft = null;
+    const savedFields: NoteFields = {
+      collectionId: draft.collectionId,
+      title: draft.title,
+      markdown: draft.markdown,
+      tags: [...draft.tags],
+      shortSlug: draft.shortSlug,
+    };
     if (boundNoteId === noteId || boundNoteId === targetId) {
-      editorDirty = false;
-      editorBaseline = {
-        collectionId: draft.collectionId,
-        title: draft.title,
-        markdown: draft.markdown,
-        tags: [...draft.tags],
-        shortSlug: draft.shortSlug,
-      };
-      setSaveState("saved");
+      syncDraftFromDom();
+      editorBaseline = savedFields;
+      if (!noteFieldsEqual(currentEditorFields(), savedFields)) {
+        pendingDraft = null;
+        markEditorDirty();
+        persistAgain = true;
+      } else {
+        if (pendingDraft?.id === targetId || pendingDraft?.id === "new" || pendingDraft?.id === noteId) pendingDraft = null;
+        editorDirty = false;
+        setSaveState("saved");
+      }
+    } else if (pendingDraft?.id === targetId || pendingDraft?.id === "new" || pendingDraft?.id === noteId) {
+      pendingDraft = null;
     }
     setStatus("");
     refreshNoteList();

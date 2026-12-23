@@ -128,16 +128,18 @@ button:disabled { cursor: default; opacity: 0.45; }
 .shell {
   display: grid;
   grid-template-columns: 232px 300px 1fr;
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
 }
 .shell.popout { grid-template-columns: 1fr; }
 .shell.popout .editor { max-width: 54rem; width: 100%; margin: 0 auto; }
-.sidebar, .list, .editor { padding: 1rem 0.95rem; }
+.sidebar, .list, .editor { padding: 1rem 0.95rem; min-height: 0; }
 .sidebar {
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
+  overflow: auto;
   background: color-mix(in srgb, var(--bg-elev) 72%, var(--bg));
 }
 .list {
@@ -145,6 +147,7 @@ button:disabled { cursor: default; opacity: 0.45; }
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
   background: color-mix(in srgb, var(--bg-elev) 40%, transparent);
 }
 .note-list { overflow: auto; flex: 1; min-height: 0; display: grid; align-content: start; gap: 0.2rem; }
@@ -242,7 +245,7 @@ button:disabled { cursor: default; opacity: 0.45; }
 .page-btn { padding: 0.32rem 0.7rem; font-size: 0.82rem; }
 .page-status { color: var(--muted); font-size: 0.75rem; text-align: center; }
 
-.editor { display: flex; flex-direction: column; gap: 0.8rem; min-width: 0; }
+.editor { display: flex; flex-direction: column; gap: 0.8rem; min-width: 0; overflow: auto; }
 .editor-head { display: grid; gap: 0.7rem; }
 .editor-title-row {
   display: flex;
@@ -384,9 +387,9 @@ button:disabled { cursor: default; opacity: 0.45; }
 .guide code { font-size: 0.9em; }
 
 @media (max-width: 900px) {
-  .shell { grid-template-columns: 1fr; }
+  .shell { grid-template-columns: 1fr; height: auto; min-height: 100dvh; overflow: visible; }
   .sidebar, .list { border-right: 0; border-bottom: 1px solid var(--line); }
-  .list { max-height: 34dvh; }
+  .list { max-height: 40dvh; }
   .editor-title-row { flex-wrap: wrap; }
   .title { width: 100%; }
   .note-editor, .note-editor .milkdown, .note-editor .ProseMirror { min-height: 40dvh; }
