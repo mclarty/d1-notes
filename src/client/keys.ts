@@ -10,6 +10,7 @@ import {
   parseWrappedKey,
   unwrapKeyWithSecret,
   wrapKeyToPublic,
+  aesGcmAlgorithm,
   aesGcmDecrypt,
   aesGcmEncrypt,
   type AesGcmBlob,
@@ -33,7 +34,7 @@ async function getDeviceKey(): Promise<CryptoKey> {
 export async function storeMasterSecret(secretKey: Uint8Array): Promise<void> {
   const key = await getDeviceKey();
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, toArrayBuffer(secretKey));
+  const ciphertext = await crypto.subtle.encrypt(aesGcmAlgorithm(iv), key, toArrayBuffer(secretKey));
   await kvSet(WRAPPED_MASTER, { iv: bytesToBase64Url(iv), ciphertext: bytesToBase64Url(new Uint8Array(ciphertext)) });
 }
 
@@ -42,9 +43,9 @@ export async function loadMasterSecret(): Promise<Uint8Array | null> {
   if (!wrapped) return null;
   const key = await getDeviceKey();
   const plaintext = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: base64UrlToBytes(wrapped.iv) },
+    aesGcmAlgorithm(base64UrlToBytes(wrapped.iv)),
     key,
-    base64UrlToBytes(wrapped.ciphertext),
+    toArrayBuffer(base64UrlToBytes(wrapped.ciphertext)),
   );
   return new Uint8Array(plaintext);
 }

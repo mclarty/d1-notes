@@ -87,21 +87,36 @@ async function importAesKey(raw: Uint8Array, usage: Array<"encrypt" | "decrypt">
   return crypto.subtle.importKey("raw", toArrayBuffer(raw), "AES-GCM", false, usage);
 }
 
+export interface AesGcmAlgorithm {
+  name: "AES-GCM";
+  iv: ArrayBuffer;
+  additionalData?: ArrayBuffer;
+}
+
+/**
+ * Build AES-GCM algorithm params for SubtleCrypto.
+ * Chrome/WebKit reject `{ additionalData: undefined }` because WebIDL treats a present
+ * key as required to be a BufferSource. Omit the field entirely when no AAD is used.
+ */
+export function aesGcmAlgorithm(iv: Uint8Array, additionalData?: Uint8Array): AesGcmAlgorithm {
+  const params: AesGcmAlgorithm = { name: "AES-GCM", iv: toArrayBuffer(iv) };
+  if (additionalData !== undefined) {
+    params.additionalData = toArrayBuffer(additionalData);
+  }
+  return params;
+}
+
 export async function aesGcmEncrypt(key: Uint8Array, plaintext: Uint8Array, aad?: Uint8Array): Promise<AesGcmBlob> {
   const iv = randomBytes(AES_GCM_IV_BYTES);
   const cryptoKey = await importAesKey(key, ["encrypt"]);
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: aad ? toArrayBuffer(aad) : undefined },
-    cryptoKey,
-    toArrayBuffer(plaintext),
-  );
+  const ciphertext = await crypto.subtle.encrypt(aesGcmAlgorithm(iv, aad), cryptoKey, toArrayBuffer(plaintext));
   return { iv: bytesToBase64Url(iv), ciphertext: bytesToBase64Url(new Uint8Array(ciphertext)) };
 }
 
 export async function aesGcmDecrypt(key: Uint8Array, blob: AesGcmBlob, aad?: Uint8Array): Promise<Uint8Array> {
   const cryptoKey = await importAesKey(key, ["decrypt"]);
   const plaintext = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: toArrayBuffer(base64UrlToBytes(blob.iv)), additionalData: aad ? toArrayBuffer(aad) : undefined },
+    aesGcmAlgorithm(base64UrlToBytes(blob.iv), aad),
     cryptoKey,
     toArrayBuffer(base64UrlToBytes(blob.ciphertext)),
   );
