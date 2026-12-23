@@ -5,6 +5,7 @@ import {
   NoteSwitchSession,
   persistTargetId,
   shouldAcceptEditorChange,
+  noteListExcerpt,
   shouldPersistDraft,
   type NoteRecordSnapshot,
 } from "../../src/shared/note-session";
@@ -138,6 +139,15 @@ describe("rapid note switching", () => {
     expect(session.notes.get("note-a")).toEqual(expect.objectContaining({ title: "Note A edited", markdown: "Alpha content" }));
     expect(session.notes.get("note-b")).toEqual(expect.objectContaining({ markdown: "Bravo edited" }));
     expect(session.notes.get("note-c")).toEqual(expect.objectContaining({ markdown: "Charlie edited" }));
+  });
+});
+
+describe("note list excerpts", () => {
+  it("strips common Markdown markers from list previews", () => {
+    expect(noteListExcerpt("# Agenda\n\nDiscuss **roadmap** and budget.")).toBe("Agenda Discuss roadmap and budget.");
+    expect(noteListExcerpt("- milk\n- eggs\n- coffee")).toBe("milk eggs coffee");
+    expect(noteListExcerpt("Agenda <br /> Discuss roadmap.")).toBe("Agenda Discuss roadmap.");
+    expect(noteListExcerpt("milk \\- eggs \\- coffee")).toBe("milk - eggs - coffee");
   });
 });
 

@@ -76,7 +76,19 @@ export function shouldPersistDraft(draft: CapturedNoteDraft, baseline: NoteField
 }
 
 export function noteListExcerpt(markdown: string, max = 90): string {
-  return markdown.replace(/\s+/g, " ").trim().slice(0, max);
+  return markdown
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/[*_~]+/g, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/\\([\\`*_{}\[\]()#+\-.!])/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
 }
 
 export class NoteSwitchSession {
