@@ -63,6 +63,15 @@ import {
   shouldPersistDraft,
   type NoteFields,
 } from "../shared/note-session";
+import { NOTES_PAGE_SIZE, pageForItemIndex, paginateList } from "../shared/pagination";
+import {
+  addTagToList,
+  consumeTagDelimiters,
+  formatCommittedTags,
+  parseCommittedTags,
+  removeTagFromList,
+  tagsEqual,
+} from "../shared/tags";
 
 interface Collection {
   id: string;
@@ -106,11 +115,15 @@ interface AppState {
   draftTitle: string;
   draftMarkdown: string;
   draftTags: string;
+  draftTagInput: string;
   draftSlug: string;
   draftCollectionId: string;
   popout: boolean;
   saveState: SaveIndicator;
   status: string;
+  listPage: number;
+  collectionsOpen: boolean;
+  tagsOpen: boolean;
 }
 
 const state: AppState = {
@@ -132,11 +145,15 @@ const state: AppState = {
   draftTitle: "",
   draftMarkdown: "",
   draftTags: "",
+  draftTagInput: "",
   draftSlug: "",
   draftCollectionId: "",
   popout: false,
   saveState: "idle",
   status: "",
+  listPage: 1,
+  collectionsOpen: true,
+  tagsOpen: true,
 };
 
 const WINDOW_ID = crypto.randomUUID();
@@ -209,6 +226,7 @@ async function boot() {
     await loadWorkspace();
     await restoreSelectedNote();
     await restoreEditorFromRoute();
+    revealSelectedNoteInList();
   }
   render();
   if (view.shared) {
@@ -229,6 +247,7 @@ async function tryOfflineBoot(): Promise<boolean> {
   await overlayLocalDrafts();
   await restoreSelectedNote();
   await restoreEditorFromRoute();
+  revealSelectedNoteInList();
   setSaveState(navigator.onLine ? "idle" : "offline");
   render();
   return true;
@@ -311,7 +330,8 @@ async function restoreEditorFromRoute() {
 function applyDraftFromNote(note: CachedNote) {
   state.draftTitle = note.title;
   state.draftMarkdown = note.markdown;
-  state.draftTags = note.tags.join(", ");
+  state.draftTags = formatCommittedTags(note.tags);
+  state.draftTagInput = "";
   state.draftSlug = note.shortSlug ?? "";
   state.draftCollectionId = note.collectionId;
 }
@@ -319,7 +339,8 @@ function applyDraftFromNote(note: CachedNote) {
 function applyDraftRecord(draft: NoteDraft) {
   state.draftTitle = draft.title;
   state.draftMarkdown = draft.markdown;
-  state.draftTags = draft.tags.join(", ");
+  state.draftTags = formatCommittedTags(draft.tags);
+  state.draftTagInput = "";
   state.draftSlug = draft.shortSlug ?? "";
   state.draftCollectionId = draft.collectionId;
 }
@@ -658,10 +679,92 @@ async function runRecoveryFile(event: Event) {
   }
 }
 
-function noteListHtml(): string {
+function iconSvg(name: "popout" | "publish" | "unpublish" | "delete" | "copy" | "settings" | "chevron"): string {
+  const paths: Record<typeof name, string> = {
+    popout: `<path d="M14 5h5v5"/><path d="M10 14 19 5"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>`,
+    publish: `<circle cx="12" cy="12" r="8"/><path d="M4 12h16"/><path d="M12 4a12 12 0 0 1 0 16"/><path d="M12 4a12 12 0 0 0 0 16"/>`,
+    unpublish: `<circle cx="12" cy="12" r="8"/><path d="M4 12h16"/><path d="M12 4a12 12 0 0 1 0 16"/><path d="m5 5 14 14"/>`,
+    delete: `<path d="M5 7h14"/><path d="M10 7V5h4v2"/><path d="M8 7v12h8V7"/><path d="M10 11v5"/><path d="M14 11v5"/>`,
+    copy: `<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>`,
+    settings: `<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3V20.5M4.8 7.2l1.9 1.1M17.3 15.7l1.9 1.1M4.8 16.8l1.9-1.1M17.3 8.3l1.9-1.1"/>`,
+    chevron: `<path d="m7 10 5 5 5-5"/>`,
+  };
+  return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${paths[name]}</svg>`;
+}
+
+function committedDraftTags(): string[] {
+  return parseCommittedTags(state.draftTags);
+}
+
+function setCommittedDraftTags(tags: string[]) {
+  state.draftTags = formatCommittedTags(tags);
+}
+
+function tagPillsHtml(): string {
+  return committedDraftTags()
+    .map(
+      (tag) => `
+        <span class="tag-pill">
+          <span>${escapeHtml(tag)}</span>
+          <button type="button" class="tag-pill-remove" data-remove-tag="${escapeAttr(tag)}" aria-label="Remove tag ${escapeAttr(tag)}">×</button>
+        </span>`,
+    )
+    .join("");
+}
+
+function paintTagPills() {
+  const pills = document.querySelector("#tagPills");
+  if (pills) pills.innerHTML = tagPillsHtml();
+  bindTagPillRemovers();
+}
+
+function bindTagPillRemovers() {
+  document.querySelectorAll("[data-remove-tag]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const tag = (button as HTMLElement).dataset.removeTag ?? "";
+      setCommittedDraftTags(removeTagFromList(committedDraftTags(), tag));
+      paintTagPills();
+      markEditorDirty();
+      document.querySelector<HTMLInputElement>("#noteTags")?.focus();
+    });
+  });
+}
+
+function commitPendingTagInput(): boolean {
+  const next = addTagToList(committedDraftTags(), state.draftTagInput);
+  const changed = !tagsEqual(next, committedDraftTags());
+  setCommittedDraftTags(next);
+  state.draftTagInput = "";
+  const input = document.querySelector<HTMLInputElement>("#noteTags");
+  if (input) input.value = "";
+  if (changed) paintTagPills();
+  return changed;
+}
+
+function visibleNotePage() {
   const notes = visibleNotes();
+  const page = paginateList(notes, state.listPage, NOTES_PAGE_SIZE);
+  state.listPage = page.page;
+  return page;
+}
+
+function revealSelectedNoteInList() {
+  if (!state.selectedNoteId || state.selectedNoteId === "new") {
+    state.listPage = 1;
+    return;
+  }
+  const index = visibleNotes().findIndex((note) => note.id === state.selectedNoteId);
+  state.listPage = index >= 0 ? pageForItemIndex(index, NOTES_PAGE_SIZE) : 1;
+}
+
+function resetListPage() {
+  state.listPage = 1;
+}
+
+function noteListHtml(): string {
+  const page = visibleNotePage();
   return (
-    notes
+    page.items
       .map(
         (note) => `
           <button class="note-row ${state.selectedNoteId === note.id ? "active" : ""}" data-note="${note.id}">
@@ -673,17 +776,121 @@ function noteListHtml(): string {
   );
 }
 
+function paginationHtml(): string {
+  const page = visibleNotePage();
+  const summary = page.total ? `${page.start}–${page.end} of ${page.total}` : "0 notes";
+  return `
+    <div class="pagination" role="navigation" aria-label="Notes pages">
+      <button type="button" class="ghost page-btn" id="pagePrev" ${page.page <= 1 ? "disabled" : ""}>Prev</button>
+      <span class="page-status">${summary} · Page ${page.page} of ${page.pageCount}</span>
+      <button type="button" class="ghost page-btn" id="pageNext" ${page.page >= page.pageCount ? "disabled" : ""}>Next</button>
+    </div>`;
+}
+
+function listPaneHtml(): string {
+  return `<div class="note-list">${noteListHtml()}</div>${paginationHtml()}`;
+}
+
 function bindNoteList() {
   document.querySelectorAll("[data-note]").forEach((button) => {
     button.addEventListener("click", () => void selectNote((button as HTMLElement).dataset.note!));
   });
 }
 
+function bindPagination() {
+  document.querySelector("#pagePrev")?.addEventListener("click", () => {
+    state.listPage = Math.max(1, state.listPage - 1);
+    refreshNoteList();
+  });
+  document.querySelector("#pageNext")?.addEventListener("click", () => {
+    state.listPage += 1;
+    refreshNoteList();
+  });
+}
+
 function refreshNoteList() {
   const list = document.querySelector(".list");
   if (!list) return;
-  list.innerHTML = noteListHtml();
+  list.innerHTML = listPaneHtml();
   bindNoteList();
+  bindPagination();
+}
+
+function sidebarCollectionsHtml(): string {
+  return `
+    <button class="nav-item ${state.selectedCollectionId === "all" ? "active" : ""}" data-collection="all">All notes</button>
+    ${state.collections
+      .map(
+        (collection) =>
+          `<button class="nav-item ${state.selectedCollectionId === collection.id ? "active" : ""}" data-collection="${collection.id}">${escapeHtml(collection.name)}</button>`,
+      )
+      .join("")}`;
+}
+
+function sidebarTagsHtml(): string {
+  const tags = allTags();
+  return (
+    tags
+      .map((tag) => `<button class="tag ${state.selectedTag === tag ? "active" : ""}" data-tag="${escapeAttr(tag)}">#${escapeHtml(tag)}</button>`)
+      .join("") || `<p class="empty tight">No tags yet.</p>`
+  );
+}
+
+function bindCollectionFilters() {
+  document.querySelectorAll("[data-collection]").forEach((button) => {
+    button.addEventListener("click", () => {
+      void flushPendingEdits().then(() => {
+        state.selectedCollectionId = (button as HTMLElement).dataset.collection as string;
+        resetListPage();
+        document.querySelectorAll("[data-collection]").forEach((item) => {
+          item.classList.toggle("active", (item as HTMLElement).dataset.collection === state.selectedCollectionId);
+        });
+        refreshNoteList();
+      });
+    });
+  });
+}
+
+function bindTagFilters() {
+  document.querySelectorAll("[data-tag]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const tag = (button as HTMLElement).dataset.tag!;
+      state.selectedTag = state.selectedTag === tag ? null : tag;
+      resetListPage();
+      document.querySelectorAll("[data-tag]").forEach((item) => {
+        item.classList.toggle("active", (item as HTMLElement).dataset.tag === state.selectedTag);
+      });
+      refreshNoteList();
+    });
+  });
+}
+
+function bindSidebarSections() {
+  document.querySelectorAll("[data-section]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const section = (button as HTMLElement).dataset.section;
+      if (section === "collections") state.collectionsOpen = !state.collectionsOpen;
+      if (section === "tags") state.tagsOpen = !state.tagsOpen;
+      const open = section === "collections" ? state.collectionsOpen : state.tagsOpen;
+      button.setAttribute("aria-expanded", String(open));
+      const body = document.querySelector(section === "collections" ? "#collectionsBody" : "#tagsBody");
+      body?.classList.toggle("collapsed", !open);
+      button.classList.toggle("collapsed", !open);
+    });
+  });
+}
+
+function refreshSidebarMeta() {
+  const collections = document.querySelector("#collectionsBody");
+  const tags = document.querySelector("#tagsBody");
+  const collectionCount = document.querySelector("[data-section-count='collections']");
+  const tagCount = document.querySelector("[data-section-count='tags']");
+  if (collections) collections.innerHTML = sidebarCollectionsHtml();
+  if (tags) tags.innerHTML = sidebarTagsHtml();
+  if (collectionCount) collectionCount.textContent = String(state.collections.length);
+  if (tagCount) tagCount.textContent = String(allTags().length);
+  bindCollectionFilters();
+  bindTagFilters();
 }
 
 function currentCollectionId(): string {
@@ -696,10 +903,7 @@ function currentCollectionId(): string {
 }
 
 function parsedDraftTags(): string[] {
-  return state.draftTags
-    .split(",")
-    .map((tag) => tag.trim().replace(/^#/, ""))
-    .filter(Boolean);
+  return committedDraftTags();
 }
 
 function currentEditorFields(overrides: Partial<NoteFields> = {}): NoteFields {
@@ -736,21 +940,44 @@ function renderApp() {
     .map((collection) => `<option value="${collection.id}" ${selectedCollectionId === collection.id ? "selected" : ""}>${escapeHtml(collection.name)}</option>`)
     .join("");
   const editorOpen = Boolean(selected || state.selectedNoteId === "new");
+  const published = Boolean(selected?.isPublic);
   const editorHtml = `
       <section class="editor">
         ${
           editorOpen
             ? `
-          <div class="editor-toolbar">
-            <select id="noteCollection">${collectionOptions}</select>
-            <input id="noteSlug" placeholder="short-url" value="${escapeAttr(state.draftSlug)}" />
-            ${state.popout ? "" : `<button id="popoutBtn" class="ghost">Pop out</button>`}
-            <button id="publishBtn" class="ghost">${selected?.isPublic ? "Unpublish" : "Publish"}</button>
-            <button id="deleteBtn" class="ghost">Delete</button>
-            <span class="save-state" data-state="${state.saveState}" role="status">${escapeHtml(saveIndicatorLabel(state.saveState))}</span>
+          <div class="editor-head">
+            <div class="editor-title-row">
+              <input id="noteTitle" class="title" placeholder="Title" value="${escapeAttr(state.draftTitle)}" />
+              <div class="editor-actions">
+                ${
+                  state.popout
+                    ? ""
+                    : `<button id="popoutBtn" class="icon-btn" type="button" aria-label="Pop out" title="Pop out">${iconSvg("popout")}</button>`
+                }
+                <button id="publishBtn" class="icon-btn ${published ? "published" : ""}" type="button" aria-label="${published ? "Unpublish" : "Publish"}" title="${published ? "Unpublish" : "Publish"}" aria-pressed="${published}">${iconSvg(published ? "unpublish" : "publish")}</button>
+                <button id="deleteBtn" class="icon-btn danger" type="button" aria-label="Delete" title="Delete">${iconSvg("delete")}</button>
+                <span class="save-state" data-state="${state.saveState}" role="status">${escapeHtml(saveIndicatorLabel(state.saveState))}</span>
+              </div>
+            </div>
+            <div class="editor-meta-row">
+              <label class="collection-field">
+                <span>Collection</span>
+                <select id="noteCollection">${collectionOptions}</select>
+              </label>
+              <label class="slug-field">
+                <span>Short URL</span>
+                <span class="slug-control">
+                  <input id="noteSlug" placeholder="short-url" value="${escapeAttr(state.draftSlug)}" />
+                  <button id="copySlugBtn" class="icon-btn quiet" type="button" aria-label="Copy public link" title="Copy public link">${iconSvg("copy")}</button>
+                </span>
+              </label>
+            </div>
+            <div class="tag-editor" id="tagEditor">
+              <div class="tag-pills" id="tagPills">${tagPillsHtml()}</div>
+              <input id="noteTags" class="tag-input" placeholder="${committedDraftTags().length ? "Add a tag" : "Add tags"}" value="${escapeAttr(state.draftTagInput)}" autocomplete="off" />
+            </div>
           </div>
-          <input id="noteTitle" class="title" placeholder="Title" value="${escapeAttr(state.draftTitle)}" />
-          <input id="noteTags" placeholder="tags, comma separated" value="${escapeAttr(state.draftTags)}" />
           <div id="noteEditor" class="note-editor" data-drop-target="true"></div>
           <label class="attach">Attach file <input id="fileInput" type="file" /></label>
         `
@@ -765,58 +992,51 @@ function renderApp() {
     <div class="shell">
       <aside class="sidebar">
         <div class="brand-row">
-          <strong>D1 Notes</strong>
-          <button id="settingsBtn" class="ghost">Settings</button>
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <strong>D1 Notes</strong>
+          </div>
+          <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings" title="Settings">${iconSvg("settings")}</button>
         </div>
         <input id="search" class="search" placeholder="Search notes" value="${escapeAttr(state.query)}" />
-        <nav>
-          <button class="nav-item ${state.selectedCollectionId === "all" ? "active" : ""}" data-collection="all">All notes</button>
-          ${state.collections
-            .map(
-              (collection) =>
-                `<button class="nav-item ${state.selectedCollectionId === collection.id ? "active" : ""}" data-collection="${collection.id}">${escapeHtml(collection.name)}</button>`,
-            )
-            .join("")}
-        </nav>
-        <div class="tags">
-          ${allTags()
-            .map((tag) => `<button class="tag ${state.selectedTag === tag ? "active" : ""}" data-tag="${escapeAttr(tag)}">#${escapeHtml(tag)}</button>`)
-            .join("")}
-        </div>
-        <button id="newNoteBtn" class="primary full">New note</button>
+        <button id="newNoteBtn" class="primary full new-note" type="button">New Note</button>
+        <section class="sidebar-section">
+          <button class="section-toggle ${state.collectionsOpen ? "" : "collapsed"}" type="button" data-section="collections" aria-expanded="${state.collectionsOpen}" aria-controls="collectionsBody">
+            <span class="section-label">Collections</span>
+            <span class="section-count" data-section-count="collections">${state.collections.length}</span>
+            ${iconSvg("chevron")}
+          </button>
+          <nav id="collectionsBody" class="section-body ${state.collectionsOpen ? "" : "collapsed"}">
+            ${sidebarCollectionsHtml()}
+          </nav>
+        </section>
+        <section class="sidebar-section tags-section">
+          <button class="section-toggle ${state.tagsOpen ? "" : "collapsed"}" type="button" data-section="tags" aria-expanded="${state.tagsOpen}" aria-controls="tagsBody">
+            <span class="section-label">Tags</span>
+            <span class="section-count" data-section-count="tags">${allTags().length}</span>
+            ${iconSvg("chevron")}
+          </button>
+          <div id="tagsBody" class="tags section-body ${state.tagsOpen ? "" : "collapsed"}">
+            ${sidebarTagsHtml()}
+          </div>
+        </section>
       </aside>
       <section class="list">
-        ${noteListHtml()}
+        ${listPaneHtml()}
       </section>
       ${editorHtml}
     </div>`;
 
   document.querySelector("#search")?.addEventListener("input", (event) => {
     state.query = (event.target as HTMLInputElement).value;
+    resetListPage();
     refreshNoteList();
   });
-  document.querySelectorAll("[data-collection]").forEach((button) => {
-    button.addEventListener("click", () => {
-      void flushPendingEdits().then(() => {
-        state.selectedCollectionId = (button as HTMLElement).dataset.collection as string;
-        document.querySelectorAll("[data-collection]").forEach((item) => {
-          item.classList.toggle("active", (item as HTMLElement).dataset.collection === state.selectedCollectionId);
-        });
-        refreshNoteList();
-      });
-    });
-  });
-  document.querySelectorAll("[data-tag]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const tag = (button as HTMLElement).dataset.tag!;
-      state.selectedTag = state.selectedTag === tag ? null : tag;
-      document.querySelectorAll("[data-tag]").forEach((item) => {
-        item.classList.toggle("active", (item as HTMLElement).dataset.tag === state.selectedTag);
-      });
-      refreshNoteList();
-    });
-  });
+  bindSidebarSections();
+  bindCollectionFilters();
+  bindTagFilters();
   bindNoteList();
+  bindPagination();
   document.querySelector("#newNoteBtn")?.addEventListener("click", () => void startNewNote());
   document.querySelector("#settingsBtn")?.addEventListener("click", () => {
     void flushPendingEdits().then(() => {
@@ -827,8 +1047,10 @@ function renderApp() {
   document.querySelector("#popoutBtn")?.addEventListener("click", () => void popOutNote());
   document.querySelector("#publishBtn")?.addEventListener("click", () => void togglePublish());
   document.querySelector("#deleteBtn")?.addEventListener("click", () => void deleteNote());
+  document.querySelector("#copySlugBtn")?.addEventListener("click", () => void copyShortUrl());
   document.querySelector("#fileInput")?.addEventListener("change", (event) => void attachFile(event));
   bindEditorInputs();
+  bindTagEditor();
   bindEditorDropTarget();
   if (state.selectedNoteId && boundNoteId !== state.selectedNoteId) {
     bindEditorToNote(state.selectedNoteId, currentEditorFields());
@@ -842,10 +1064,66 @@ function bindEditorInputs() {
     syncDraftFromDom();
     markEditorDirty();
   };
-  for (const selector of ["#noteTitle", "#noteTags", "#noteSlug"]) {
+  for (const selector of ["#noteTitle", "#noteSlug"]) {
     document.querySelector(selector)?.addEventListener("input", onEdit);
   }
   document.querySelector("#noteCollection")?.addEventListener("change", onEdit);
+}
+
+function bindTagEditor() {
+  const input = document.querySelector<HTMLInputElement>("#noteTags");
+  if (!input) return;
+  bindTagPillRemovers();
+  input.addEventListener("input", () => {
+    const { committed, remainder } = consumeTagDelimiters(input.value);
+    if (committed.length || remainder !== input.value) {
+      if (committed.length) setCommittedDraftTags(addTagToList(committedDraftTags(), committed.join(" ")));
+      input.value = remainder;
+      state.draftTagInput = remainder;
+      if (committed.length) {
+        paintTagPills();
+        markEditorDirty();
+      }
+      return;
+    }
+    state.draftTagInput = input.value;
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (commitPendingTagInput()) markEditorDirty();
+      return;
+    }
+    if (event.key === "Backspace" && !input.value) {
+      const tags = committedDraftTags();
+      if (!tags.length) return;
+      event.preventDefault();
+      setCommittedDraftTags(tags.slice(0, -1));
+      paintTagPills();
+      markEditorDirty();
+    }
+  });
+  input.addEventListener("blur", () => {
+    if (commitPendingTagInput()) markEditorDirty();
+  });
+}
+
+async function copyShortUrl() {
+  const slug = ((document.querySelector("#noteSlug") as HTMLInputElement | null)?.value || state.draftSlug).trim();
+  if (!slug) {
+    setStatus("Add a short URL first.");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(`${location.origin}/${slug}`);
+    const button = document.querySelector("#copySlugBtn");
+    if (button) {
+      button.setAttribute("title", "Copied");
+      window.setTimeout(() => button.setAttribute("title", "Copy public link"), 1200);
+    }
+  } catch {
+    setStatus("Could not copy the public link.");
+  }
 }
 
 function bindEditorDropTarget() {
@@ -977,10 +1255,23 @@ function paintEditorFields() {
   const tags = document.querySelector("#noteTags") as HTMLInputElement | null;
   const slug = document.querySelector("#noteSlug") as HTMLInputElement | null;
   const collection = document.querySelector("#noteCollection") as HTMLSelectElement | null;
+  const publish = document.querySelector("#publishBtn") as HTMLButtonElement | null;
   if (title) title.value = state.draftTitle;
-  if (tags) tags.value = state.draftTags;
+  if (tags) {
+    tags.value = state.draftTagInput;
+    tags.placeholder = committedDraftTags().length ? "Add a tag" : "Add tags";
+  }
+  paintTagPills();
   if (slug) slug.value = state.draftSlug;
   if (collection && state.draftCollectionId) collection.value = state.draftCollectionId;
+  if (publish) {
+    const published = Boolean(currentNote()?.isPublic);
+    publish.classList.toggle("published", published);
+    publish.setAttribute("aria-pressed", String(published));
+    publish.setAttribute("aria-label", published ? "Unpublish" : "Publish");
+    publish.setAttribute("title", published ? "Unpublish" : "Publish");
+    publish.innerHTML = iconSvg(published ? "unpublish" : "publish");
+  }
 }
 
 async function selectNote(id: string) {
@@ -1010,6 +1301,7 @@ async function startNewNote() {
   state.draftTitle = "";
   state.draftMarkdown = "";
   state.draftTags = "";
+  state.draftTagInput = "";
   state.draftSlug = "";
   state.saveState = "idle";
   if (state.selectedCollectionId === "all" && state.collections[0]) {
@@ -1030,7 +1322,7 @@ function syncDraftFromDom() {
   const collection = document.querySelector("#noteCollection") as HTMLSelectElement | null;
   if (title) state.draftTitle = title.value;
   if (markdown !== null) state.draftMarkdown = markdown;
-  if (tags) state.draftTags = tags.value;
+  if (tags) state.draftTagInput = tags.value;
   if (slug) state.draftSlug = slug.value;
   if (collection) state.draftCollectionId = collection.value;
 }
@@ -1038,6 +1330,7 @@ function syncDraftFromDom() {
 function captureDirtyEditorIfNeeded() {
   if (!editorBindingMatches(boundNoteId, state.selectedNoteId) || hydratingEditor) return;
   syncDraftFromDom();
+  commitPendingTagInput();
   const fields = currentEditorFields();
   if (editorBaseline && noteFieldsEqual(fields, editorBaseline) && !editorDirty) return;
   if (editorBaseline && noteFieldsEqual(fields, editorBaseline)) {
@@ -1055,8 +1348,7 @@ async function flushPendingEdits() {
 }
 
 async function saveNote() {
-  autosave.cancel();
-  await persistPendingDraft();
+  await flushPendingEdits();
 }
 
 async function persistPendingDraft() {
@@ -1180,6 +1472,7 @@ async function persistCapturedDraft() {
     }
     setStatus("");
     refreshNoteList();
+    refreshSidebarMeta();
     if (state.selectedNoteId === noteId) void rememberSelectedNote();
     notesChannel?.postMessage({ type: "note-saved", noteId: cached.id, updatedAt, source: WINDOW_ID });
     if (state.popout && state.selectedNoteId === noteId) document.title = `${cached.title || "Untitled"} · D1 Notes`;
@@ -1371,6 +1664,7 @@ async function refreshFromOtherWindows() {
       }
     }
     refreshNoteList();
+    refreshSidebarMeta();
   } catch {
     // Keep the current editor contents if a background refresh fails.
   }
@@ -1389,6 +1683,7 @@ async function applyRemoteNoteUpdate(noteId: string) {
     return;
   }
   refreshNoteList();
+  refreshSidebarMeta();
   if (!applyToEditor) return;
   const note = state.decrypted.get(noteId);
   if (!note) return;
@@ -1407,7 +1702,11 @@ function applyDraftFieldsToDom(note: CachedNote) {
   const collection = document.querySelector("#noteCollection") as HTMLSelectElement | null;
   if (title) title.value = note.title;
   setNoteEditorMarkdown(note.markdown);
-  if (tags) tags.value = note.tags.join(", ");
+  if (tags) {
+    tags.value = "";
+    tags.placeholder = note.tags.length ? "Add a tag" : "Add tags";
+  }
+  paintTagPills();
   if (slug) slug.value = note.shortSlug ?? "";
   if (collection) collection.value = note.collectionId;
 }
