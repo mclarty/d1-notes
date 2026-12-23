@@ -348,6 +348,22 @@ button:disabled { cursor: default; opacity: 0.45; }
   align-items: center;
   gap: 0.7rem;
 }
+.mobile-back,
+.list-head { display: none; }
+.list-head {
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0 0.1rem 0.7rem;
+}
+.list-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.05rem;
+}
+.list-new-note { flex: none; padding: 0.38rem 0.75rem; font-size: 0.84rem; }
 .editor-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; flex: none; }
 .title {
   font-size: 1.7rem;
@@ -496,6 +512,11 @@ button:disabled { cursor: default; opacity: 0.45; }
 }
 .note-editor .ProseMirror { min-height: 52dvh; padding: 0.9rem 1rem 2rem; outline: none; }
 .note-editor img { max-width: 100%; cursor: pointer; }
+.note-editor pre,
+.note-editor table {
+  overflow-x: auto;
+  max-width: 100%;
+}
 .markdown img { max-width: 100%; }
 .settings { width: min(52rem, calc(100% - 2rem)); margin: 1.5rem auto; }
 .collection-form, .token-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0; align-items: center; }
@@ -578,10 +599,41 @@ button:disabled { cursor: default; opacity: 0.45; }
 }
 
 @media (max-width: 900px) {
-  .shell { grid-template-columns: 1fr; height: auto; min-height: 100dvh; overflow: visible; }
-  .sidebar, .list { border-right: 0; border-bottom: 1px solid var(--line); }
-  .list { max-height: 40dvh; }
+  .shell:not(.popout) {
+    grid-template-columns: 1fr;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .shell:not(.popout) .sidebar,
+  .shell:not(.popout) .list,
+  .shell:not(.popout) .editor {
+    border-right: 0;
+    min-height: 0;
+    height: 100%;
+    overflow: auto;
+  }
+  .shell:not(.popout)[data-mobile-pane="collections"] .list,
+  .shell:not(.popout)[data-mobile-pane="collections"] .editor,
+  .shell:not(.popout)[data-mobile-pane="list"] .sidebar,
+  .shell:not(.popout)[data-mobile-pane="list"] .editor,
+  .shell:not(.popout)[data-mobile-pane="editor"] .sidebar,
+  .shell:not(.popout)[data-mobile-pane="editor"] .list {
+    display: none;
+  }
+  .shell:not(.popout) .list {
+    display: flex;
+    max-height: none;
+    overflow: hidden;
+  }
+  .shell:not(.popout)[data-mobile-pane="list"] .list { display: flex; }
+  .mobile-back,
+  .list-head { display: inline-grid; }
+  .list-head { display: flex; }
   .editor-title-row { flex-wrap: wrap; }
-  .title { width: 100%; }
+  .title { flex: 1 1 8rem; min-width: 0; width: auto; font-size: 1.35rem; }
+  .editor-actions { width: 100%; justify-content: flex-start; }
+  .save-state { min-width: 0; text-align: left; }
+  .collection-field, .slug-field { min-width: 0; flex: 1 1 100%; }
   .note-editor, .note-editor .milkdown, .note-editor .ProseMirror { min-height: 40dvh; }
+  .note-timestamps { width: 100%; }
 }

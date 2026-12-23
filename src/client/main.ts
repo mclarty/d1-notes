@@ -95,6 +95,18 @@ import {
 } from "../shared/note-session";
 import { NOTES_PAGE_SIZE, pageForItemIndex, paginateList } from "../shared/pagination";
 import {
+  beginSwipeGesture,
+  canSwipeBackFromPane,
+  finishSwipeGesture,
+  isMobileLayoutWidth,
+  MOBILE_LAYOUT_MAX_WIDTH,
+  moveSwipeGesture,
+  reduceMobileNav,
+  type MobileNavEvent,
+  type MobilePane,
+  type SwipeGesture,
+} from "../shared/mobile-nav";
+import {
   addTagToList,
   consumeTagDelimiters,
   formatCommittedTags,
@@ -160,6 +172,7 @@ interface AppState {
   listPage: number;
   collectionsOpen: boolean;
   tagsOpen: boolean;
+  mobilePane: MobilePane;
 }
 
 const state: AppState = {
@@ -192,6 +205,7 @@ const state: AppState = {
   listPage: 1,
   collectionsOpen: true,
   tagsOpen: true,
+  mobilePane: "collections",
 };
 
 const WINDOW_ID = crypto.randomUUID();
@@ -212,6 +226,9 @@ let timestampTicker: number | null = null;
 let exportMenu = createExportMenuState();
 let exportStatusTimer: number | null = null;
 let printPreviewStarted = false;
+let mobileLayoutActive = false;
+let swipeGesture: SwipeGesture | null = null;
+let swipeBackBound = false;
 
 const root = document.querySelector<HTMLDivElement>("#app")!;
 
@@ -251,6 +268,8 @@ async function boot() {
   state.print = view.print;
   if (view.noteId) state.selectedNoteId = view.noteId;
   bindGlobalEditorEvents();
+  bindSwipeBack();
+  bindMobileLayoutResize();
   startTimestampTicker();
   try {
     const session = await api<{ authenticated: boolean; needsSetup: boolean; displayName: string | null; masterPublicKey: string | null }>(
@@ -274,6 +293,7 @@ async function boot() {
     await restoreSelectedNote();
     await restoreEditorFromRoute();
     revealSelectedNoteInList();
+    syncMobilePaneAfterBoot(Boolean(view.noteId));
   }
   render();
   if (view.shared) {
@@ -295,6 +315,7 @@ async function tryOfflineBoot(): Promise<boolean> {
   await restoreSelectedNote();
   await restoreEditorFromRoute();
   revealSelectedNoteInList();
+  syncMobilePaneAfterBoot(Boolean(parseAppSearch(location.search).noteId));
   setSaveState(navigator.onLine ? "idle" : "offline");
   render();
   return true;
@@ -730,6 +751,7 @@ async function runLogin() {
     await restoreSelectedNote();
     await restoreEditorFromRoute();
     revealSelectedNoteInList();
+    syncMobilePaneAfterBoot(Boolean(parseAppSearch(location.search).noteId));
     render();
   } catch (err) {
     setStatus(err instanceof Error ? err.message : "Login failed");
@@ -789,6 +811,7 @@ async function runUnlock() {
     await restoreSelectedNote();
     await restoreEditorFromRoute();
     revealSelectedNoteInList();
+    syncMobilePaneAfterBoot(Boolean(parseAppSearch(location.search).noteId));
     render();
   } catch (err) {
     setStatus(err instanceof Error ? err.message : "Could not unlock");
@@ -808,14 +831,16 @@ async function runRecoveryFile(event: Event) {
     await restoreSelectedNote();
     await restoreEditorFromRoute();
     revealSelectedNoteInList();
+    syncMobilePaneAfterBoot(Boolean(parseAppSearch(location.search).noteId));
     render();
   } catch (err) {
     setStatus(err instanceof Error ? err.message : "Invalid recovery file");
   }
 }
 
-function iconSvg(name: "popout" | "export" | "publish" | "unpublish" | "delete" | "copy" | "settings" | "chevron"): string {
+function iconSvg(name: "popout" | "export" | "publish" | "unpublish" | "delete" | "copy" | "settings" | "chevron" | "back"): string {
   const paths: Record<typeof name, string> = {
+    back: `<path d="M15 6 9 12l6 6"/>`,
     popout: `<path d="M14 5h5v5"/><path d="M10 14 19 5"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>`,
     export: `<path d="M12 4v11"/><path d="m8 11 4 4 4-4"/><path d="M5 19h14"/>`,
     publish: `<circle cx="12" cy="12" r="8"/><path d="M4 12h16"/><path d="M12 4a12 12 0 0 1 0 16"/><path d="M12 4a12 12 0 0 0 0 16"/>`,
@@ -927,8 +952,161 @@ function paginationHtml(): string {
     </div>`;
 }
 
+function isMobileLayout(): boolean {
+  return isMobileLayoutWidth(window.innerWidth, MOBILE_LAYOUT_MAX_WIDTH);
+}
+
+function syncMobilePaneAfterBoot(routeHasNote: boolean) {
+  mobileLayoutActive = isMobileLayout();
+  if (!isMobileLayout() || state.popout) {
+    state.mobilePane = "collections";
+    return;
+  }
+  if (routeHasNote || state.selectedNoteId === "new") {
+    state.mobilePane = "editor";
+    return;
+  }
+  state.mobilePane = "collections";
+}
+
+function applyMobileNav(event: MobileNavEvent) {
+  if (state.popout) return;
+  state.mobilePane = reduceMobileNav({ pane: state.mobilePane }, event).pane;
+  syncMobilePaneDom();
+}
+
+function syncMobilePaneDom() {
+  const shell = document.querySelector(".shell");
+  if (!shell || state.popout) return;
+  shell.setAttribute("data-mobile-pane", state.mobilePane);
+}
+
+function activeListTitle(): string {
+  const collection =
+    state.selectedCollectionId === "all"
+      ? "All notes"
+      : state.collections.find((item) => item.id === state.selectedCollectionId)?.name ?? "Notes";
+  if (state.selectedTag) return `${collection} · #${state.selectedTag}`;
+  if (state.query.trim()) return `${collection} · Search`;
+  return collection;
+}
+
+function listHeadHtml(): string {
+  return `
+    <header class="list-head">
+      <button id="listBackBtn" class="icon-btn mobile-back" type="button" aria-label="Back to collections" title="Back">${iconSvg("back")}</button>
+      <strong class="list-title">${escapeHtml(activeListTitle())}</strong>
+      <button id="listNewNoteBtn" class="ghost list-new-note" type="button">New Note</button>
+    </header>`;
+}
+
 function listPaneHtml(): string {
-  return `<div class="note-list">${noteListHtml()}</div>${paginationHtml()}`;
+  return `${listHeadHtml()}<div class="note-list">${noteListHtml()}</div>${paginationHtml()}`;
+}
+
+function closestHorizontalScroller(target: EventTarget | null): HTMLElement | null {
+  let node = target instanceof Element ? target : null;
+  while (node && node !== document.body) {
+    if (node instanceof HTMLElement) {
+      const overflowX = getComputedStyle(node).overflowX;
+      if ((overflowX === "auto" || overflowX === "scroll" || overflowX === "overlay") && node.scrollWidth > node.clientWidth + 1) {
+        return node;
+      }
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
+
+async function goMobileBack() {
+  if (!isMobileLayout() || state.popout || !canSwipeBackFromPane(state.mobilePane)) return;
+  if (state.mobilePane === "editor") {
+    await flushPendingEdits();
+    applyMobileNav({ type: "back" });
+    return;
+  }
+  applyMobileNav({ type: "back" });
+}
+
+function bindMobileBackButtons() {
+  const listBack = document.querySelector<HTMLButtonElement>("#listBackBtn");
+  const editorBack = document.querySelector<HTMLButtonElement>("#editorBackBtn");
+  const listNew = document.querySelector<HTMLButtonElement>("#listNewNoteBtn");
+  if (listBack) listBack.onclick = () => void goMobileBack();
+  if (editorBack) editorBack.onclick = () => void goMobileBack();
+  if (listNew) listNew.onclick = () => void startNewNote();
+}
+
+function bindSwipeBack() {
+  if (swipeBackBound) return;
+  swipeBackBound = true;
+  document.addEventListener(
+    "touchstart",
+    (event) => {
+      if (!isMobileLayout() || state.popout || state.view !== "notes") {
+        swipeGesture = null;
+        return;
+      }
+      if (!canSwipeBackFromPane(state.mobilePane) || event.touches.length !== 1) {
+        swipeGesture = null;
+        return;
+      }
+      const touch = event.touches[0]!;
+      swipeGesture = beginSwipeGesture(
+        { x: touch.clientX, y: touch.clientY },
+        Boolean(closestHorizontalScroller(event.target)),
+      );
+    },
+    { passive: true },
+  );
+  document.addEventListener(
+    "touchmove",
+    (event) => {
+      if (!swipeGesture || event.touches.length !== 1) return;
+      const touch = event.touches[0]!;
+      swipeGesture = moveSwipeGesture(swipeGesture, { x: touch.clientX, y: touch.clientY });
+    },
+    { passive: true },
+  );
+  document.addEventListener(
+    "touchend",
+    (event) => {
+      const gesture = swipeGesture;
+      swipeGesture = null;
+      if (!gesture) return;
+      const touch = event.changedTouches[0];
+      const finished = touch ? moveSwipeGesture(gesture, { x: touch.clientX, y: touch.clientY }) : gesture;
+      if (finishSwipeGesture(finished)) void goMobileBack();
+    },
+    { passive: true },
+  );
+  document.addEventListener(
+    "touchcancel",
+    () => {
+      swipeGesture = null;
+    },
+    { passive: true },
+  );
+}
+
+function bindMobileLayoutResize() {
+  mobileLayoutActive = isMobileLayout();
+  window.addEventListener("resize", () => {
+    const mobile = isMobileLayout();
+    if (mobile === mobileLayoutActive) {
+      syncMobilePaneDom();
+      return;
+    }
+    mobileLayoutActive = mobile;
+    if (state.popout || state.view !== "notes" || !state.authenticated || !state.masterSecret) return;
+    if (mobile) {
+      applyMobileNav({
+        type: "enter-mobile",
+        hasOpenNote: Boolean(state.selectedNoteId),
+      });
+    }
+    render();
+  });
 }
 
 function bindNoteList() {
@@ -954,6 +1132,7 @@ function refreshNoteList() {
   list.innerHTML = listPaneHtml();
   bindNoteList();
   bindPagination();
+  bindMobileBackButtons();
 }
 
 function sidebarCollectionsHtml(): string {
@@ -986,6 +1165,7 @@ function bindCollectionFilters() {
           item.classList.toggle("active", (item as HTMLElement).dataset.collection === state.selectedCollectionId);
         });
         refreshNoteList();
+        if (isMobileLayout()) applyMobileNav({ type: "open-collection" });
       });
     });
   });
@@ -995,12 +1175,14 @@ function bindTagFilters() {
   document.querySelectorAll("[data-tag]").forEach((button) => {
     button.addEventListener("click", () => {
       const tag = (button as HTMLElement).dataset.tag!;
-      state.selectedTag = state.selectedTag === tag ? null : tag;
+      if (isMobileLayout()) state.selectedTag = tag;
+      else state.selectedTag = state.selectedTag === tag ? null : tag;
       resetListPage();
       document.querySelectorAll("[data-tag]").forEach((item) => {
         item.classList.toggle("active", (item as HTMLElement).dataset.tag === state.selectedTag);
       });
       refreshNoteList();
+      if (isMobileLayout()) applyMobileNav({ type: "open-tag" });
     });
   });
 }
@@ -1088,6 +1270,11 @@ function renderApp() {
             ? `
           <div class="editor-head">
             <div class="editor-title-row">
+              ${
+                state.popout
+                  ? ""
+                  : `<button id="editorBackBtn" class="icon-btn mobile-back" type="button" aria-label="Back to notes" title="Back">${iconSvg("back")}</button>`
+              }
               <input id="noteTitle" class="title" placeholder="Title" value="${escapeAttr(state.draftTitle)}" />
               <div class="editor-actions">
                 ${
@@ -1138,7 +1325,7 @@ function renderApp() {
   root.innerHTML = state.popout
     ? `<div class="shell popout">${editorHtml}</div>`
     : `
-    <div class="shell">
+    <div class="shell" data-mobile-pane="${state.mobilePane}">
       <aside class="sidebar">
         <div class="brand-row">
           <div class="brand">
@@ -1180,12 +1367,14 @@ function renderApp() {
     state.query = (event.target as HTMLInputElement).value;
     resetListPage();
     refreshNoteList();
+    if (isMobileLayout()) applyMobileNav({ type: "search", query: state.query });
   });
   bindSidebarSections();
   bindCollectionFilters();
   bindTagFilters();
   bindNoteList();
   bindPagination();
+  bindMobileBackButtons();
   document.querySelector("#newNoteBtn")?.addEventListener("click", () => void startNewNote());
   document.querySelector("#settingsBtn")?.addEventListener("click", () => {
     void flushPendingEdits().then(() => {
@@ -1428,7 +1617,13 @@ function paintEditorFields() {
 }
 
 async function selectNote(id: string) {
-  if (state.selectedNoteId === id) return;
+  if (state.selectedNoteId === id) {
+    if (isMobileLayout() && !state.popout) {
+      applyMobileNav({ type: "select-note" });
+      if (!document.querySelector("#noteEditor")) render();
+    }
+    return;
+  }
   await flushPendingEdits();
   const note = state.decrypted.get(id);
   if (!note) return;
@@ -1437,6 +1632,7 @@ async function selectNote(id: string) {
   applyDraftFromNote(note);
   bindEditorToNote(id, fieldsFromNote(note));
   state.saveState = "idle";
+  if (isMobileLayout() && !state.popout) applyMobileNav({ type: "select-note" });
   if (document.querySelector("#noteTitle") && document.querySelector("#noteEditor")) {
     highlightSelectedNote();
     paintEditorFields();
@@ -1460,6 +1656,7 @@ async function startNewNote() {
   state.draftCollectionId =
     state.selectedCollectionId === "all" ? state.collections[0]?.id ?? "" : state.selectedCollectionId;
   bindEditorToNote("new", currentEditorFields());
+  if (isMobileLayout() && !state.popout) applyMobileNav({ type: "new-note" });
   render();
 }
 
@@ -1916,6 +2113,7 @@ async function deleteNote() {
   await kvSet("last-note-id", null);
   state.selectedNoteId = null;
   await loadWorkspace();
+  if (isMobileLayout() && !state.popout) applyMobileNav({ type: "delete-note" });
   render();
 }
 
