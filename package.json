@@ -1,0 +1,45 @@
+{
+  "name": "d1-notes",
+  "version": "1.0.0",
+  "private": true,
+  "description": "D1 Notes — privately hosted, single-user notes and receipt archive on Cloudflare Workers, D1, and R2.",
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build:client && wrangler dev",
+    "build:client": "vite build",
+    "build": "npm run build:client && wrangler deploy --dry-run --outdir dist/worker",
+    "typecheck": "wrangler types && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.worker-tests.json --noEmit",
+    "test": "vitest run --config vitest.node.config.ts && vitest run --config vitest.worker.config.ts",
+    "test:node": "vitest run --config vitest.node.config.ts",
+    "test:worker": "vitest run --config vitest.worker.config.ts",
+    "cf-typegen": "wrangler types",
+    "db:migrate:local": "wrangler d1 migrations apply d1-notes --local",
+    "db:migrate:remote": "wrangler d1 migrations apply d1-notes --remote",
+    "deploy": "npm run build:client && wrangler deploy"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "dependencies": {
+    "@noble/curves": "^2.5.2",
+    "@noble/hashes": "^2.5.1",
+    "@noble/post-quantum": "^0.8.1",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
+    "dompurify": "^3.5.2",
+    "highlight.js": "^11.13.0",
+    "marked": "^18.4.4",
+    "minisearch": "^7.3.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@types/dompurify": "^3.0.5",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}
