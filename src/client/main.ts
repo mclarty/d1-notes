@@ -37,6 +37,18 @@ import {
   type AesGcmBlob,
 } from "../shared/crypto";
 import { DEFAULT_COLLECTIONS, type NoteEnvelope, type NotePayload } from "../shared/types";
+import {
+  editorTimestampsHtml,
+  editorTimestampsModel,
+  formatCompactRelativeTime,
+  formatDisplayDate,
+  formatDisplayDateTime,
+  formatIso8601,
+  noteAgePillHtml,
+  readDateFormatPreference,
+  writeDateFormatPreference,
+  type DateFormatPreference,
+} from "../shared/dates";
 import { bytesToBase64, bytesToBase64Url, randomBytes, toArrayBuffer } from "../shared/bytes";
 import { buildPopoutUrl, parseAppSearch, POPOUT_WINDOW_FEATURES, popoutWindowName } from "../shared/app-url";
 import {
@@ -94,6 +106,10 @@ interface NoteRecord {
   isPublic: boolean;
   createdAt: number;
   updatedAt: number;
+}
+
+function noteCreatedAt(note: { createdAt?: number; updatedAt: number }): number {
+  return note.createdAt ?? note.updatedAt;
 }
 
 interface AppState {
@@ -169,6 +185,8 @@ let pendingDraft: NoteDraft | null = null;
 let editorBaseline: NoteFields | null = null;
 const noteCipherKeys = new Map<string, string>();
 const autosave = createDebouncedTask(() => persistPendingDraft(), 1000);
+let dateFormat: DateFormatPreference = readDateFormatPreference(typeof localStorage === "undefined" ? null : localStorage);
+let timestampTicker: number | null = null;
 
 const root = document.querySelector<HTMLDivElement>("#app")!;
 
@@ -206,6 +224,7 @@ async function boot() {
   state.popout = view.popout;
   if (view.noteId) state.selectedNoteId = view.noteId;
   bindGlobalEditorEvents();
+  startTimestampTicker();
   try {
     const session = await api<{ authenticated: boolean; needsSetup: boolean; displayName: string | null; masterPublicKey: string | null }>(
       "/api/auth/session",
@@ -289,6 +308,7 @@ async function overlayLocalDrafts() {
     tags: draft.tags,
     shortSlug: draft.shortSlug,
     isPublic: existing?.isPublic ?? false,
+    createdAt: existing ? noteCreatedAt(existing) : draft.updatedAt,
     updatedAt: draft.updatedAt,
   }));
   state.decrypted = new Map(overlaid.map((note) => [note.id, note]));
@@ -371,7 +391,13 @@ async function decryptAllNotes() {
     const cipherKey = noteCipherKey(note);
     const cached = previous.get(note.id);
     if (cached && noteCipherKeys.get(note.id) === cipherKey) {
-      const reused = { ...cached, shortSlug: note.shortSlug, isPublic: note.isPublic, updatedAt: note.updatedAt };
+      const reused = {
+        ...cached,
+        shortSlug: note.shortSlug,
+        isPublic: note.isPublic,
+        createdAt: note.createdAt,
+        updatedAt: note.updatedAt,
+      };
       decrypted.push(reused);
       next.set(note.id, reused);
       continue;
@@ -395,6 +421,7 @@ async function decryptAllNotes() {
         tags: payload.tags,
         shortSlug: note.shortSlug,
         isPublic: note.isPublic,
+        createdAt: note.createdAt,
         updatedAt: note.updatedAt,
       };
       decrypted.push(fresh);
@@ -440,6 +467,73 @@ function allTags(): string[] {
 
 function currentNote(): CachedNote | undefined {
   return state.selectedNoteId ? state.decrypted.get(state.selectedNoteId) : undefined;
+}
+
+function selectedNoteTimestamps(): { createdAt: number; updatedAt: number } | null {
+  if (!state.selectedNoteId || state.selectedNoteId === "new") return null;
+  const record = state.notes.find((note) => note.id === state.selectedNoteId);
+  if (record) return { createdAt: record.createdAt, updatedAt: record.updatedAt };
+  const cached = state.decrypted.get(state.selectedNoteId);
+  if (!cached) return null;
+  return { createdAt: noteCreatedAt(cached), updatedAt: cached.updatedAt };
+}
+
+function editorTimestampsMarkup(selected: CachedNote | undefined): string {
+  const timestamps = selectedNoteTimestamps();
+  if (!selected || !timestamps) return "";
+  return editorTimestampsHtml(timestamps.createdAt, timestamps.updatedAt);
+}
+
+function refreshEditorTimestamps() {
+  const timestamps = selectedNoteTimestamps();
+  let host = document.querySelector(".note-timestamps");
+  if (!timestamps) {
+    host?.remove();
+    return;
+  }
+  const actions = document.querySelector(".editor-actions");
+  if (!host && actions) {
+    actions.insertAdjacentHTML("beforeend", editorTimestampsHtml(timestamps.createdAt, timestamps.updatedAt));
+    host = actions.querySelector(".note-timestamps");
+  }
+  if (!host) return;
+  const model = editorTimestampsModel(timestamps.createdAt, timestamps.updatedAt);
+  host.setAttribute("data-created", String(timestamps.createdAt));
+  host.setAttribute("data-updated", String(timestamps.updatedAt));
+  const created = host.querySelector<HTMLTimeElement>('[data-kind="created"]');
+  const updated = host.querySelector<HTMLTimeElement>('[data-kind="updated"]');
+  if (created) {
+    created.dateTime = model.createdIso;
+    created.title = model.createdTitle;
+    created.dataset.tooltip = model.createdTitle;
+    created.textContent = model.createdLabel;
+  }
+  if (updated) {
+    updated.dateTime = model.updatedIso;
+    updated.title = model.updatedTitle;
+    updated.dataset.tooltip = model.updatedTitle;
+    updated.textContent = model.updatedLabel;
+  }
+}
+
+function refreshNoteAgePills() {
+  const now = Date.now();
+  document.querySelectorAll<HTMLTimeElement>(".note-age-pill").forEach((pill) => {
+    const updatedAt = Number(pill.dataset.updated);
+    if (!Number.isFinite(updatedAt)) return;
+    const iso = formatIso8601(updatedAt);
+    pill.dateTime = iso;
+    pill.title = iso;
+    pill.textContent = formatCompactRelativeTime(updatedAt, now);
+  });
+}
+
+function startTimestampTicker() {
+  if (timestampTicker !== null) return;
+  timestampTicker = window.setInterval(() => {
+    refreshEditorTimestamps();
+    refreshNoteAgePills();
+  }, 30_000);
 }
 
 function render() {
@@ -769,8 +863,12 @@ function noteListHtml(): string {
       .map(
         (note) => `
           <button class="note-row ${state.selectedNoteId === note.id ? "active" : ""}" data-note="${note.id}">
-            <strong>${escapeHtml(note.title || "Untitled")}</strong>
+            <span class="note-row-top">
+              <strong>${escapeHtml(note.title || "Untitled")}</strong>
+              ${noteAgePillHtml(note.updatedAt)}
+            </span>
             <span>${escapeHtml(noteListExcerpt(note.markdown))}</span>
+            <span class="note-date">${escapeHtml(formatDisplayDate(note.updatedAt, dateFormat))}</span>
           </button>`,
       )
       .join("") || `<p class="empty">No notes yet.</p>`
@@ -959,6 +1057,7 @@ function renderApp() {
                 <button id="publishBtn" class="icon-btn ${published ? "published" : ""}" type="button" aria-label="${published ? "Unpublish" : "Publish"}" title="${published ? "Unpublish" : "Publish"}" aria-pressed="${published}">${iconSvg(published ? "unpublish" : "publish")}</button>
                 <button id="deleteBtn" class="icon-btn danger" type="button" aria-label="Delete" title="Delete">${iconSvg("delete")}</button>
                 <span class="save-state" data-state="${state.saveState}" role="status">${escapeHtml(saveIndicatorLabel(state.saveState))}</span>
+                ${editorTimestampsMarkup(selected)}
               </div>
             </div>
             <div class="editor-meta-row">
@@ -1239,6 +1338,7 @@ function applyDraftLocally(draft: NoteDraft) {
     tags: draft.tags,
     shortSlug: draft.shortSlug,
     isPublic: existing?.isPublic ?? false,
+    createdAt: existing ? noteCreatedAt(existing) : draft.updatedAt,
     updatedAt: draft.updatedAt,
   };
   state.decrypted.set(draft.id, cached);
@@ -1274,6 +1374,7 @@ function paintEditorFields() {
     publish.setAttribute("title", published ? "Unpublish" : "Publish");
     publish.innerHTML = iconSvg(published ? "unpublish" : "publish");
   }
+  refreshEditorTimestamps();
 }
 
 async function selectNote(id: string) {
@@ -1410,6 +1511,7 @@ async function persistCapturedDraft() {
     if (!navigator.onLine) throw new TypeError("Failed to fetch");
     const encrypted = await encryptNoteWithDek(dek, payload);
     let noteId = targetId;
+    let createdAt = state.decrypted.get(targetId)?.createdAt ?? Date.now();
     let updatedAt = Date.now();
     if (targetId === "new") {
       const { note } = await api<{ note: NoteRecord }>("/api/notes", {
@@ -1424,6 +1526,7 @@ async function persistCapturedDraft() {
       });
       await markDraftSynced(idbDraftStore, "new", note.id);
       noteId = note.id;
+      createdAt = note.createdAt;
       updatedAt = note.updatedAt;
       if (state.selectedNoteId === "new") state.selectedNoteId = note.id;
       if (boundNoteId === "new") boundNoteId = note.id;
@@ -1441,6 +1544,7 @@ async function persistCapturedDraft() {
         }),
       });
       await markDraftSynced(idbDraftStore, targetId);
+      createdAt = note.createdAt;
       updatedAt = note.updatedAt;
       state.notes = state.notes.map((item) => (item.id === note.id ? note : item));
       noteCipherKeys.set(note.id, noteCipherKey(note));
@@ -1453,6 +1557,7 @@ async function persistCapturedDraft() {
       tags: draft.tags,
       shortSlug: draft.shortSlug,
       isPublic: state.decrypted.get(noteId)?.isPublic ?? false,
+      createdAt,
       updatedAt,
     };
     state.decrypted.set(cached.id, cached);
@@ -1482,6 +1587,7 @@ async function persistCapturedDraft() {
     setStatus("");
     refreshNoteList();
     refreshSidebarMeta();
+    if (state.selectedNoteId === noteId) refreshEditorTimestamps();
     if (state.selectedNoteId === noteId) void rememberSelectedNote();
     notesChannel?.postMessage({ type: "note-saved", noteId: cached.id, updatedAt, source: WINDOW_ID });
     if (state.popout && state.selectedNoteId === noteId) document.title = `${cached.title || "Untitled"} · D1 Notes`;
@@ -1670,6 +1776,7 @@ async function refreshFromOtherWindows() {
         hydratingEditor = true;
         applyDraftFieldsToDom(note);
         hydratingEditor = false;
+        refreshEditorTimestamps();
       }
     }
     refreshNoteList();
@@ -1702,6 +1809,7 @@ async function applyRemoteNoteUpdate(noteId: string) {
   applyDraftFieldsToDom(note);
   hydratingEditor = false;
   setSaveState("saved");
+  refreshEditorTimestamps();
 }
 
 function applyDraftFieldsToDom(note: CachedNote) {
@@ -1868,6 +1976,16 @@ function renderSettings() {
         <button id="logoutBtn" class="ghost">Log out</button>
       </header>
       <section>
+        <h2>Display</h2>
+        <label>Date format
+          <select id="dateFormat">
+            <option value="iso" ${dateFormat === "iso" ? "selected" : ""}>YYYY-MM-DD</option>
+            <option value="locale" ${dateFormat === "locale" ? "selected" : ""}>Locale short date (${escapeHtml(formatDisplayDate(Date.now(), "locale"))})</option>
+          </select>
+        </label>
+        <p class="settings-help">Dates use your local calendar day so they do not shift across time zones.</p>
+      </section>
+      <section>
         <h2>Collections</h2>
         ${state.collections
           .map(
@@ -1928,6 +2046,13 @@ function renderSettings() {
     form.addEventListener("submit", (event) => void saveCollection(event));
   });
   document.querySelector("#tokenForm")?.addEventListener("submit", (event) => void createToken(event));
+  document.querySelector("#dateFormat")?.addEventListener("change", (event) => {
+    dateFormat = writeDateFormatPreference(
+      (event.target as HTMLSelectElement).value === "locale" ? "locale" : "iso",
+      localStorage,
+    );
+    void refreshSettingsLists();
+  });
   void refreshSettingsLists();
 }
 
@@ -1940,7 +2065,7 @@ async function refreshSettingsLists() {
     list.innerHTML = tokens.tokens
       .map(
         (token) =>
-          `<div class="token-row"><span>${escapeHtml(token.name)} · ${token.scopes.join("+")} · last used ${token.lastUsedAt ? new Date(token.lastUsedAt).toLocaleString() : "never"} ${token.revokedAt ? "· revoked" : ""}</span>${token.revokedAt ? "" : `<button data-revoke="${token.id}">Revoke</button>`}</div>`,
+          `<div class="token-row"><span>${escapeHtml(token.name)} · ${token.scopes.join("+")} · last used ${token.lastUsedAt ? escapeHtml(formatDisplayDateTime(token.lastUsedAt, dateFormat)) : "never"} ${token.revokedAt ? "· revoked" : ""}</span>${token.revokedAt ? "" : `<button data-revoke="${token.id}">Revoke</button>`}</div>`,
       )
       .join("");
     list.querySelectorAll("[data-revoke]").forEach((button) => {

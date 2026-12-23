@@ -11,6 +11,7 @@ export interface CachedNote {
   tags: string[];
   shortSlug: string | null;
   isPublic: boolean;
+  createdAt: number;
   updatedAt: number;
 }
 

@@ -60,7 +60,7 @@ button:disabled { cursor: default; opacity: 0.45; }
   box-shadow: var(--shadow);
 }
 .auth-card label, .settings label { display: grid; gap: 0.35rem; margin: 0.8rem 0; }
-.auth-card input, .settings input, .search, .title, #noteSlug, #noteCollection, textarea {
+.auth-card input, .settings input, .settings select, .search, .title, #noteSlug, #noteCollection, textarea {
   width: 100%;
   border: 1px solid var(--line);
   background: var(--bg-soft);
@@ -68,7 +68,7 @@ button:disabled { cursor: default; opacity: 0.45; }
   padding: 0.72rem 0.85rem;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
 }
-.auth-card input:focus, .settings input:focus, .search:focus, .title:focus, #noteSlug:focus, #noteCollection:focus, .tag-input:focus {
+.auth-card input:focus, .settings input:focus, .settings select:focus, .search:focus, .title:focus, #noteSlug:focus, #noteCollection:focus, .tag-input:focus {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
   box-shadow: 0 0 0 4px var(--accent-soft);
   outline: none;
@@ -207,7 +207,40 @@ button:disabled { cursor: default; opacity: 0.45; }
 .note-row { display: grid; gap: 0.18rem; padding: 0.7rem 0.75rem; }
 .note-row strong { font-size: 0.95rem; }
 .note-row span, .empty, .meta { color: var(--muted); font-size: 0.84rem; }
+.note-row .note-date { font-size: 0.78rem; }
 .empty.tight { margin: 0.15rem 0.2rem; font-size: 0.78rem; }
+.note-row-top { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.note-row-top strong { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-row .note-age-pill {
+  position: relative;
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0.08rem 0.38rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  cursor: help;
+}
+.note-row .note-age-pill:hover::after, .note-row .note-age-pill:focus-visible::after {
+  content: attr(title);
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.35rem);
+  z-index: 6;
+  white-space: nowrap;
+  background: var(--bg-elev);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.35rem 0.55rem;
+  box-shadow: var(--shadow);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
 .status { min-height: 1.4em; margin: 0.75rem 0 0; color: var(--danger); font-size: 0.95rem; }
 .save-state {
   color: var(--muted);
@@ -216,6 +249,25 @@ button:disabled { cursor: default; opacity: 0.45; }
   min-width: 6.4rem;
   text-align: right;
 }
+.note-timestamps { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; color: var(--muted); font-size: 0.78rem; }
+.note-timestamp { position: relative; cursor: help; border-bottom: 1px dotted color-mix(in srgb, var(--muted) 55%, transparent); }
+.note-timestamp[data-tooltip]:hover::after, .note-timestamp[data-tooltip]:focus-visible::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 5;
+  white-space: nowrap;
+  background: var(--bg-elev);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.35rem 0.55rem;
+  box-shadow: var(--shadow);
+  font-size: 0.75rem;
+}
+.note-timestamp-sep { opacity: 0.7; }
+.settings-help { margin: 0.15rem 0 0; color: var(--muted); font-size: 0.9rem; }
 .save-state[data-state="unsaved"], .save-state[data-state="saving"] { color: var(--fg); }
 .save-state[data-state="saved"] { color: var(--accent); }
 .save-state[data-state="offline"] { color: var(--danger); }
@@ -252,7 +304,7 @@ button:disabled { cursor: default; opacity: 0.45; }
   align-items: center;
   gap: 0.7rem;
 }
-.editor-actions { display: flex; align-items: center; gap: 0.35rem; flex: none; }
+.editor-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; flex: none; }
 .title {
   font-size: 1.7rem;
   font-weight: 680;
