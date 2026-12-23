@@ -14,6 +14,7 @@ Private notes are encrypted in the browser with a hybrid post-quantum scheme (ML
 - Compact last-modified pills on each note in the list (`now`, `2m`, `3h`, `5d`, `6w`, `3mo`, `1y`)
 - Debounced autosave with a quiet save indicator, IndexedDB draft backup, and offline write queue
 - Pop-out editor windows for a single note, synced across windows
+- Export menu: copy a note as Markdown (`# Title` is added unless the body already starts with that heading) or open a print preview pop-out
 - PWA with IndexedDB offline cache and client-side search
 - Desktop/Android `share_target`, plus an iOS Shortcut guide
 - Scoped bot API (`read` / `write`) with SHA-256 token hashes

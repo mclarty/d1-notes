@@ -20,6 +20,7 @@ import {
   unwrapCollectionSecret,
 } from "./keys";
 import { excerptFromMarkdown, renderMarkdown } from "./markdown";
+import { fallbackCopyWithTextarea } from "./clipboard";
 import { attachmentMarkdown, parseAttachmentHref } from "../shared/attachments";
 import {
   destroyNoteEditor,
@@ -50,7 +51,24 @@ import {
   type DateFormatPreference,
 } from "../shared/dates";
 import { bytesToBase64, bytesToBase64Url, randomBytes, toArrayBuffer } from "../shared/bytes";
-import { buildPopoutUrl, parseAppSearch, POPOUT_WINDOW_FEATURES, popoutWindowName } from "../shared/app-url";
+import {
+  buildPopoutUrl,
+  buildPrintPreviewUrl,
+  parseAppSearch,
+  POPOUT_WINDOW_FEATURES,
+  popoutWindowName,
+  printPreviewWindowName,
+} from "../shared/app-url";
+import {
+  copyTextToClipboard,
+  createExportMenuState,
+  EXPORT_COPIED_LABEL,
+  EXPORT_COPY_FAILED_LABEL,
+  noteMarkdownForExport,
+  notePreviewContent,
+  reduceExportMenu,
+  type ExportMenuEvent,
+} from "../shared/note-export";
 import {
   backupDraft,
   createDebouncedTask,
@@ -135,6 +153,8 @@ interface AppState {
   draftSlug: string;
   draftCollectionId: string;
   popout: boolean;
+  preview: boolean;
+  print: boolean;
   saveState: SaveIndicator;
   status: string;
   listPage: number;
@@ -165,6 +185,8 @@ const state: AppState = {
   draftSlug: "",
   draftCollectionId: "",
   popout: false,
+  preview: false,
+  print: false,
   saveState: "idle",
   status: "",
   listPage: 1,
@@ -187,6 +209,9 @@ const noteCipherKeys = new Map<string, string>();
 const autosave = createDebouncedTask(() => persistPendingDraft(), 1000);
 let dateFormat: DateFormatPreference = readDateFormatPreference(typeof localStorage === "undefined" ? null : localStorage);
 let timestampTicker: number | null = null;
+let exportMenu = createExportMenuState();
+let exportStatusTimer: number | null = null;
+let printPreviewStarted = false;
 
 const root = document.querySelector<HTMLDivElement>("#app")!;
 
@@ -222,6 +247,8 @@ async function boot() {
   }
   const view = parseAppSearch(location.search);
   state.popout = view.popout;
+  state.preview = view.preview;
+  state.print = view.print;
   if (view.noteId) state.selectedNoteId = view.noteId;
   bindGlobalEditorEvents();
   startTimestampTicker();
@@ -564,6 +591,10 @@ function render() {
     void destroyNoteEditor();
     return renderIosShare();
   }
+  if (state.preview) {
+    void destroyNoteEditor();
+    return renderPrintPreview();
+  }
   renderApp();
 }
 
@@ -696,6 +727,9 @@ async function runLogin() {
       return;
     }
     await loadWorkspace();
+    await restoreSelectedNote();
+    await restoreEditorFromRoute();
+    revealSelectedNoteInList();
     render();
   } catch (err) {
     setStatus(err instanceof Error ? err.message : "Login failed");
@@ -752,6 +786,9 @@ async function runUnlock() {
     await storeMasterSecret(secret);
     state.masterSecret = secret;
     await loadWorkspace();
+    await restoreSelectedNote();
+    await restoreEditorFromRoute();
+    revealSelectedNoteInList();
     render();
   } catch (err) {
     setStatus(err instanceof Error ? err.message : "Could not unlock");
@@ -768,15 +805,19 @@ async function runRecoveryFile(event: Event) {
     await storeMasterSecret(secret);
     state.masterSecret = secret;
     await loadWorkspace();
+    await restoreSelectedNote();
+    await restoreEditorFromRoute();
+    revealSelectedNoteInList();
     render();
   } catch (err) {
     setStatus(err instanceof Error ? err.message : "Invalid recovery file");
   }
 }
 
-function iconSvg(name: "popout" | "publish" | "unpublish" | "delete" | "copy" | "settings" | "chevron"): string {
+function iconSvg(name: "popout" | "export" | "publish" | "unpublish" | "delete" | "copy" | "settings" | "chevron"): string {
   const paths: Record<typeof name, string> = {
     popout: `<path d="M14 5h5v5"/><path d="M10 14 19 5"/><path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/>`,
+    export: `<path d="M12 4v11"/><path d="m8 11 4 4 4-4"/><path d="M5 19h14"/>`,
     publish: `<circle cx="12" cy="12" r="8"/><path d="M4 12h16"/><path d="M12 4a12 12 0 0 1 0 16"/><path d="M12 4a12 12 0 0 0 0 16"/>`,
     unpublish: `<circle cx="12" cy="12" r="8"/><path d="M4 12h16"/><path d="M12 4a12 12 0 0 1 0 16"/><path d="m5 5 14 14"/>`,
     delete: `<path d="M5 7h14"/><path d="M10 7V5h4v2"/><path d="M8 7v12h8V7"/><path d="M10 11v5"/><path d="M14 11v5"/>`,
@@ -1054,6 +1095,14 @@ function renderApp() {
                     ? ""
                     : `<button id="popoutBtn" class="icon-btn" type="button" aria-label="Pop out" title="Pop out">${iconSvg("popout")}</button>`
                 }
+                <div class="export-menu">
+                  <button id="exportBtn" class="icon-btn" type="button" aria-label="Export" title="Export" aria-haspopup="menu" aria-expanded="${exportMenu.open}" aria-controls="exportMenu">${iconSvg("export")}</button>
+                  <div id="exportMenu" class="export-dropdown" role="menu" ${exportMenu.open ? "" : "hidden"}>
+                    <button type="button" role="menuitem" data-export="markdown">Markdown</button>
+                    <button type="button" role="menuitem" data-export="print">Print</button>
+                  </div>
+                  <span class="export-status" role="status" aria-live="polite"></span>
+                </div>
                 <button id="publishBtn" class="icon-btn ${published ? "published" : ""}" type="button" aria-label="${published ? "Unpublish" : "Publish"}" title="${published ? "Unpublish" : "Publish"}" aria-pressed="${published}">${iconSvg(published ? "unpublish" : "publish")}</button>
                 <button id="deleteBtn" class="icon-btn danger" type="button" aria-label="Delete" title="Delete">${iconSvg("delete")}</button>
                 <span class="save-state" data-state="${state.saveState}" role="status">${escapeHtml(saveIndicatorLabel(state.saveState))}</span>
@@ -1145,6 +1194,7 @@ function renderApp() {
     });
   });
   document.querySelector("#popoutBtn")?.addEventListener("click", () => void popOutNote());
+  bindExportMenu();
   document.querySelector("#publishBtn")?.addEventListener("click", () => void togglePublish());
   document.querySelector("#deleteBtn")?.addEventListener("click", () => void deleteNote());
   document.querySelector("#copySlugBtn")?.addEventListener("click", () => void copyShortUrl());
@@ -1667,12 +1717,159 @@ async function syncPendingDrafts() {
   }
 }
 
-async function popOutNote() {
+function applyExportMenu(event: ExportMenuEvent) {
+  exportMenu = reduceExportMenu(exportMenu, event);
+  paintExportMenu();
+}
+
+function paintExportMenu() {
+  const button = document.querySelector("#exportBtn");
+  const menu = document.querySelector("#exportMenu");
+  if (button) button.setAttribute("aria-expanded", String(exportMenu.open));
+  if (menu) {
+    if (exportMenu.open) menu.removeAttribute("hidden");
+    else menu.setAttribute("hidden", "");
+  }
+}
+
+function bindExportMenu() {
+  const button = document.querySelector<HTMLButtonElement>("#exportBtn");
+  const menu = document.querySelector("#exportMenu");
+  if (!button || !menu) return;
+  paintExportMenu();
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    applyExportMenu({ type: "toggle" });
+    if (exportMenu.open) menu.querySelector<HTMLButtonElement>("[role='menuitem']")?.focus();
+  });
+  menu.querySelectorAll<HTMLButtonElement>("[data-export]").forEach((item) => {
+    item.addEventListener("click", () => {
+      const action = item.dataset.export;
+      applyExportMenu({ type: "select" });
+      if (action === "markdown") void copyNoteMarkdown();
+      if (action === "print") void printNote();
+    });
+  });
+  menu.addEventListener("keydown", (event) => {
+    const key = (event as KeyboardEvent).key;
+    const items = [...menu.querySelectorAll<HTMLButtonElement>("[role='menuitem']")];
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (key === "ArrowDown" || key === "ArrowUp") {
+      event.preventDefault();
+      const delta = key === "ArrowDown" ? 1 : -1;
+      const next = items[(index + delta + items.length) % items.length];
+      next?.focus();
+    }
+    if (key === "Home") {
+      event.preventDefault();
+      items[0]?.focus();
+    }
+    if (key === "End") {
+      event.preventDefault();
+      items[items.length - 1]?.focus();
+    }
+  });
+}
+
+function showExportStatus(message: string) {
+  const el = document.querySelector(".export-status");
+  if (el) el.textContent = message;
+  if (exportStatusTimer !== null) window.clearTimeout(exportStatusTimer);
+  exportStatusTimer = window.setTimeout(() => {
+    const current = document.querySelector(".export-status");
+    if (current) current.textContent = "";
+    exportStatusTimer = null;
+  }, 1600);
+}
+
+async function copyNoteMarkdown() {
+  syncDraftFromDom();
+  const markdown = noteMarkdownForExport(state.draftTitle, state.draftMarkdown);
+  const copied = await copyTextToClipboard(markdown, navigator.clipboard, fallbackCopyWithTextarea);
+  if (copied) {
+    showExportStatus(EXPORT_COPIED_LABEL);
+    return;
+  }
+  setStatus(EXPORT_COPY_FAILED_LABEL);
+}
+
+async function persistedNoteIdForWindow(): Promise<string | null> {
   await flushPendingEdits();
   if (state.selectedNoteId === "new") await persistCurrentNote();
   const noteId = state.selectedNoteId;
-  if (!noteId || noteId === "new") return setStatus("Could not pop out this note yet.");
+  if (!noteId || noteId === "new") return null;
+  return noteId;
+}
+
+async function popOutNote() {
+  const noteId = await persistedNoteIdForWindow();
+  if (!noteId) return setStatus("Could not pop out this note yet.");
   window.open(buildPopoutUrl(noteId), popoutWindowName(noteId), POPOUT_WINDOW_FEATURES);
+}
+
+async function printNote() {
+  const noteId = await persistedNoteIdForWindow();
+  if (!noteId) return setStatus("Could not print this note yet.");
+  const url = buildPrintPreviewUrl(noteId);
+  const name = printPreviewWindowName(noteId);
+  const opened = window.open(url, name, POPOUT_WINDOW_FEATURES);
+  if (opened) {
+    try {
+      opened.location.href = url;
+    } catch {
+      // The preview window may still be loading the first navigation.
+    }
+    opened.focus();
+  }
+}
+
+function waitForImage(image: HTMLImageElement): Promise<void> {
+  if (image.complete) return Promise.resolve();
+  return new Promise((resolve) => {
+    image.addEventListener("load", () => resolve(), { once: true });
+    image.addEventListener("error", () => resolve(), { once: true });
+  });
+}
+
+async function preparePrintPreview() {
+  const images = [...document.querySelectorAll<HTMLImageElement>(".print-preview-body img")];
+  await Promise.all(
+    images.map(async (image) => {
+      const src = image.getAttribute("src") || "";
+      image.src = await resolveEditorImageUrl(src);
+    }),
+  );
+  await Promise.all(images.map((image) => waitForImage(image)));
+  if (state.print && !printPreviewStarted) {
+    printPreviewStarted = true;
+    window.setTimeout(() => window.print(), 50);
+  }
+}
+
+function renderPrintPreview() {
+  const selected = currentNote();
+  if (selected && boundNoteId !== selected.id) {
+    applyDraftFromNote(selected);
+    bindEditorToNote(selected.id, fieldsFromNote(selected));
+  }
+  if (!selected && state.selectedNoteId) {
+    root.innerHTML = `<main class="print-preview"><p class="status">This note is not available.</p></main>`;
+    return;
+  }
+  if (!selected) {
+    root.innerHTML = `<main class="print-preview"><p class="status">Select a note to print.</p></main>`;
+    return;
+  }
+  const preview = notePreviewContent(state.draftTitle || selected.title, state.draftMarkdown || selected.markdown);
+  root.innerHTML = `
+    <main class="print-preview">
+      <article class="print-preview-article">
+        <h1>${escapeHtml(preview.title)}</h1>
+        <div class="markdown print-preview-body">${renderMarkdown(preview.body)}</div>
+      </article>
+    </main>`;
+  document.title = `${preview.title} · D1 Notes`;
+  void preparePrintPreview();
 }
 
 async function togglePublish() {
@@ -1726,10 +1923,22 @@ function bindGlobalEditorEvents() {
   if (globalsBound) return;
   globalsBound = true;
   window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && exportMenu.open) {
+      event.preventDefault();
+      applyExportMenu({ type: "escape" });
+      document.querySelector<HTMLButtonElement>("#exportBtn")?.focus();
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
       event.preventDefault();
       void saveNote();
     }
+  });
+  document.addEventListener("click", (event) => {
+    if (!exportMenu.open) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest(".export-menu")) return;
+    applyExportMenu({ type: "outside" });
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void flushPendingEdits();
@@ -1779,6 +1988,10 @@ async function refreshFromOtherWindows() {
         refreshEditorTimestamps();
       }
     }
+    if (state.preview) {
+      render();
+      return;
+    }
     refreshNoteList();
     refreshSidebarMeta();
   } catch {
@@ -1810,6 +2023,7 @@ async function applyRemoteNoteUpdate(noteId: string) {
   hydratingEditor = false;
   setSaveState("saved");
   refreshEditorTimestamps();
+  if (state.preview) render();
 }
 
 function applyDraftFieldsToDom(note: CachedNote) {
