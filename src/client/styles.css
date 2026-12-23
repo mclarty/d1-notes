@@ -40,6 +40,8 @@ button { cursor: pointer; }
 .ghost { background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 0.45rem 0.8rem; }
 .full { width: 100%; }
 .shell { display: grid; grid-template-columns: 240px 280px 1fr; min-height: 100dvh; }
+.shell.popout { grid-template-columns: 1fr; }
+.shell.popout .editor { max-width: 52rem; width: 100%; margin: 0 auto; }
 .sidebar, .list, .editor { padding: 1rem; }
 .sidebar { border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 0.75rem; }
 .list { border-right: 1px solid var(--line); overflow: auto; }
@@ -49,6 +51,10 @@ button { cursor: pointer; }
 .note-row { display: grid; gap: 0.2rem; }
 .note-row span, .empty, .meta { color: var(--muted); font-size: 0.9rem; }
 .status { min-height: 1.4em; margin: 0.75rem 0 0; color: var(--danger); font-size: 0.95rem; }
+.save-state { color: var(--muted); font-size: 0.9rem; align-self: center; min-width: 9rem; }
+.save-state[data-state="unsaved"], .save-state[data-state="saving"] { color: var(--fg); }
+.save-state[data-state="saved"] { color: var(--accent); }
+.save-state[data-state="offline"] { color: var(--danger); }
 .tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .tag { width: auto; border: 1px solid var(--line); }
 .editor { display: flex; flex-direction: column; gap: 0.7rem; }

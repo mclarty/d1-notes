@@ -9,6 +9,8 @@ Private notes are encrypted in the browser with a hybrid post-quantum scheme (ML
 - Passkey authentication with HttpOnly sessions (no Cloudflare Access)
 - First-run setup: master PQC keypair, recovery-passphrase wrap, optional WebAuthn PRF wrap
 - Collections, tags, GFM editor, attachments in R2
+- Debounced autosave with a live save indicator, IndexedDB draft backup, and offline write queue
+- Pop-out editor windows for a single note, synced across windows
 - PWA with IndexedDB offline cache and client-side search
 - Desktop/Android `share_target`, plus an iOS Shortcut guide
 - Scoped bot API (`read` / `write`) with SHA-256 token hashes
