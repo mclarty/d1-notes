@@ -1,3 +1,4 @@
+import { formatIso8601, formatUtcIsoDate } from "../shared/dates";
 import { html } from "./http";
 
 interface PublicNoteRow {
@@ -96,7 +97,7 @@ export async function renderPublicNote(env: Env, request: Request, shortSlug: st
     <header>
       <div class="brand">${escapeHtml(collection?.name || "D1 Notes")}</div>
       <h1>${escapeHtml(note.title)}</h1>
-      <p class="meta">${new Date(note.published_at).toLocaleDateString()}</p>
+      <p class="meta"><time datetime="${escapeHtml(formatIso8601(note.published_at))}" title="${escapeHtml(formatIso8601(note.published_at))}">${escapeHtml(formatUtcIsoDate(note.published_at))}</time></p>
     </header>
     <article>${note.html}</article>`;
   return html(

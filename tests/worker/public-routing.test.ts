@@ -38,6 +38,7 @@ describe("public SSR routing", () => {
     const body = await response.text();
     expect(body).toContain("Hello World");
     expect(body).toContain("og:title");
+    expect(body).toMatch(/<time datetime="[^"]+" title="[^"]+">\d{4}-\d{2}-\d{2}<\/time>/);
   });
 
   it("serves collection subdomains and post URLs", async () => {
