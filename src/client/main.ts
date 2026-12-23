@@ -290,6 +290,7 @@ async function runSetup() {
     await seedDefaultCollections(master.publicKey, master.secretKey);
     await maybeStorePrf(attestation.id, master.secretKey);
     await loadWorkspace();
+    state.status = "";
     render();
   } catch (err) {
     setStatus(err instanceof Error ? err.message : "Setup failed");
