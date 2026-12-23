@@ -1,5 +1,7 @@
+import type { DraftStore, NoteDraft } from "../shared/autosave";
+
 const DB_NAME = "d1-notes";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export interface CachedNote {
   id: string;
@@ -19,6 +21,7 @@ function openDb(): Promise<IDBDatabase> {
       const db = request.result;
       if (!db.objectStoreNames.contains("notes")) db.createObjectStore("notes", { keyPath: "id" });
       if (!db.objectStoreNames.contains("kv")) db.createObjectStore("kv");
+      if (!db.objectStoreNames.contains("drafts")) db.createObjectStore("drafts", { keyPath: "id" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -51,6 +54,10 @@ export async function cacheNotes(notes: CachedNote[]): Promise<void> {
   });
 }
 
+export async function putCachedNote(note: CachedNote): Promise<void> {
+  await withStore("notes", "readwrite", (store) => store.put(note));
+}
+
 export async function readCachedNotes(): Promise<CachedNote[]> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
@@ -72,3 +79,32 @@ export async function kvGet<T>(key: string): Promise<T | undefined> {
 export async function kvDelete(key: string): Promise<void> {
   await withStore("kv", "readwrite", (store) => store.delete(key));
 }
+
+export async function putDraft(draft: NoteDraft): Promise<void> {
+  await withStore("drafts", "readwrite", (store) => store.put(draft));
+}
+
+export async function getDraft(id: string): Promise<NoteDraft | undefined> {
+  return withStore<NoteDraft | undefined>("drafts", "readonly", (store) => store.get(id));
+}
+
+export async function listDrafts(): Promise<NoteDraft[]> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("drafts", "readonly");
+    const request = tx.objectStore("drafts").getAll();
+    request.onsuccess = () => resolve((request.result as NoteDraft[]) ?? []);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function deleteDraft(id: string): Promise<void> {
+  await withStore("drafts", "readwrite", (store) => store.delete(id));
+}
+
+export const idbDraftStore: DraftStore = {
+  put: putDraft,
+  get: getDraft,
+  list: listDrafts,
+  delete: deleteDraft,
+};
