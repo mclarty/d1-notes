@@ -209,6 +209,38 @@ button:disabled { cursor: default; opacity: 0.45; }
 .note-row span, .empty, .meta { color: var(--muted); font-size: 0.84rem; }
 .note-row .note-date { font-size: 0.78rem; }
 .empty.tight { margin: 0.15rem 0.2rem; font-size: 0.78rem; }
+.note-row-top { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+.note-row-top strong { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-row .note-age-pill {
+  position: relative;
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0.08rem 0.38rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 14%, transparent);
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+  cursor: help;
+}
+.note-row .note-age-pill:hover::after, .note-row .note-age-pill:focus-visible::after {
+  content: attr(title);
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.35rem);
+  z-index: 6;
+  white-space: nowrap;
+  background: var(--bg-elev);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.35rem 0.55rem;
+  box-shadow: var(--shadow);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
 .status { min-height: 1.4em; margin: 0.75rem 0 0; color: var(--danger); font-size: 0.95rem; }
 .save-state {
   color: var(--muted);

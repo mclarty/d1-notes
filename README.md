@@ -11,6 +11,7 @@ Private notes are encrypted in the browser with a hybrid post-quantum scheme (ML
 - Collections, tags, live GFM Markdown editor, attachments in R2
 - YYYY-MM-DD dates by default, with a Settings option for locale short dates
 - Editor Created/Updated timestamps in relative time, with ISO 8601 hover titles
+- Compact last-modified pills on each note in the list (`now`, `2m`, `3h`, `5d`, `6w`, `3mo`, `1y`)
 - Debounced autosave with a quiet save indicator, IndexedDB draft backup, and offline write queue
 - Pop-out editor windows for a single note, synced across windows
 - PWA with IndexedDB offline cache and client-side search

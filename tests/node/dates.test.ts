@@ -4,11 +4,13 @@ import {
   editorTimestampTitle,
   editorTimestampsHtml,
   editorTimestampsModel,
+  formatCompactRelativeTime,
   formatDisplayDate,
   formatIso8601,
   formatLocalIsoDate,
   formatRelativeTime,
   formatUtcIsoDate,
+  noteAgePillHtml,
   parseDateFormatPreference,
   readDateFormatPreference,
   writeDateFormatPreference,
@@ -82,6 +84,29 @@ describe("relative time formatting", () => {
     expect(formatRelativeTime(now - 3 * 3_600_000, now)).toBe("3h ago");
     expect(formatRelativeTime(now - 3 * 86_400_000, now)).toBe("3 days ago");
     expect(formatRelativeTime(now - 86_400_000, now)).toBe("1 day ago");
+  });
+});
+
+describe("compact relative time pills", () => {
+  const now = localTimestamp(2026, 12, 23, 16, 8, 0);
+
+  it("uses short units for note list pills", () => {
+    expect(formatCompactRelativeTime(now - 10_000, now)).toBe("now");
+    expect(formatCompactRelativeTime(now - 2 * 60_000, now)).toBe("2m");
+    expect(formatCompactRelativeTime(now - 3 * 3_600_000, now)).toBe("3h");
+    expect(formatCompactRelativeTime(now - 5 * 86_400_000, now)).toBe("5d");
+    expect(formatCompactRelativeTime(now - 6 * 7 * 86_400_000, now)).toBe("6w");
+    expect(formatCompactRelativeTime(now - 90 * 86_400_000, now)).toBe("3mo");
+    expect(formatCompactRelativeTime(now - 365 * 86_400_000, now)).toBe("1y");
+  });
+
+  it("puts the ISO 8601 timestamp on the pill hover title", () => {
+    const updatedAt = localTimestamp(2026, 12, 23, 10, 8, 0);
+    const html = noteAgePillHtml(updatedAt, now);
+    const iso = formatIso8601(updatedAt);
+    expect(html).toContain(`title="${iso}"`);
+    expect(html).toContain(`datetime="${iso}"`);
+    expect(html).toContain(">6h<");
   });
 });
 

@@ -40,8 +40,11 @@ import { DEFAULT_COLLECTIONS, type NoteEnvelope, type NotePayload } from "../sha
 import {
   editorTimestampsHtml,
   editorTimestampsModel,
+  formatCompactRelativeTime,
   formatDisplayDate,
   formatDisplayDateTime,
+  formatIso8601,
+  noteAgePillHtml,
   readDateFormatPreference,
   writeDateFormatPreference,
   type DateFormatPreference,
@@ -513,9 +516,24 @@ function refreshEditorTimestamps() {
   }
 }
 
+function refreshNoteAgePills() {
+  const now = Date.now();
+  document.querySelectorAll<HTMLTimeElement>(".note-age-pill").forEach((pill) => {
+    const updatedAt = Number(pill.dataset.updated);
+    if (!Number.isFinite(updatedAt)) return;
+    const iso = formatIso8601(updatedAt);
+    pill.dateTime = iso;
+    pill.title = iso;
+    pill.textContent = formatCompactRelativeTime(updatedAt, now);
+  });
+}
+
 function startTimestampTicker() {
   if (timestampTicker !== null) return;
-  timestampTicker = window.setInterval(() => refreshEditorTimestamps(), 30_000);
+  timestampTicker = window.setInterval(() => {
+    refreshEditorTimestamps();
+    refreshNoteAgePills();
+  }, 30_000);
 }
 
 function render() {
@@ -845,7 +863,10 @@ function noteListHtml(): string {
       .map(
         (note) => `
           <button class="note-row ${state.selectedNoteId === note.id ? "active" : ""}" data-note="${note.id}">
-            <strong>${escapeHtml(note.title || "Untitled")}</strong>
+            <span class="note-row-top">
+              <strong>${escapeHtml(note.title || "Untitled")}</strong>
+              ${noteAgePillHtml(note.updatedAt)}
+            </span>
             <span>${escapeHtml(noteListExcerpt(note.markdown))}</span>
             <span class="note-date">${escapeHtml(formatDisplayDate(note.updatedAt, dateFormat))}</span>
           </button>`,

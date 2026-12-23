@@ -88,6 +88,36 @@ export function formatIso8601(timestamp: number): string {
   );
 }
 
+export function formatCompactRelativeTime(timestamp: number, now = Date.now()): string {
+  const abs = Math.abs(now - timestamp);
+
+  if (abs < 45_000) return "now";
+
+  const minutes = Math.max(1, Math.round(abs / 60_000));
+  if (minutes < 60) return `${minutes}m`;
+
+  const hours = Math.max(1, Math.round(abs / 3_600_000));
+  if (hours < 24) return `${hours}h`;
+
+  const days = Math.max(1, Math.round(abs / 86_400_000));
+  if (days < 7) return `${days}d`;
+
+  const weeks = Math.max(1, Math.round(days / 7));
+  if (days < 60) return `${weeks}w`;
+
+  const months = Math.max(1, Math.round(days / 30));
+  if (months < 12) return `${months}mo`;
+
+  const years = Math.max(1, Math.round(days / 365));
+  return `${years}y`;
+}
+
+export function noteAgePillHtml(updatedAt: number, now = Date.now()): string {
+  const iso = formatIso8601(updatedAt);
+  const label = formatCompactRelativeTime(updatedAt, now);
+  return `<time class="note-age-pill" datetime="${iso}" title="${iso}" data-updated="${updatedAt}">${label}</time>`;
+}
+
 export function formatRelativeTime(timestamp: number, now = Date.now()): string {
   const deltaMs = now - timestamp;
   const future = deltaMs < 0;
