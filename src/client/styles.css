@@ -61,8 +61,38 @@ button { cursor: pointer; }
 .editor-toolbar { display: flex; flex-wrap: wrap; gap: 0.45rem; }
 .editor-toolbar input, .editor-toolbar select { width: auto; min-width: 8rem; }
 .title { font-size: 1.5rem; font-weight: 650; }
-textarea { min-height: 55dvh; resize: vertical; line-height: 1.55; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.preview { min-height: 55dvh; padding: 0.5rem 0.2rem; }
+.note-editor {
+  min-height: 55dvh;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  overflow: auto;
+}
+.note-editor .milkdown {
+  --crepe-color-background: var(--bg);
+  --crepe-color-on-background: var(--fg);
+  --crepe-color-surface: var(--bg-elev);
+  --crepe-color-surface-low: color-mix(in srgb, var(--fg) 6%, var(--bg));
+  --crepe-color-on-surface: var(--fg);
+  --crepe-color-on-surface-variant: var(--muted);
+  --crepe-color-outline: var(--line);
+  --crepe-color-primary: var(--accent);
+  --crepe-color-secondary: color-mix(in srgb, var(--accent) 18%, var(--bg));
+  --crepe-color-on-secondary: var(--fg);
+  --crepe-color-inverse: var(--fg);
+  --crepe-color-on-inverse: var(--bg);
+  --crepe-color-inline-code: var(--accent);
+  --crepe-color-error: var(--danger);
+  --crepe-color-hover: color-mix(in srgb, var(--accent) 12%, transparent);
+  --crepe-color-selected: color-mix(in srgb, var(--accent) 20%, transparent);
+  --crepe-color-inline-area: color-mix(in srgb, var(--fg) 8%, var(--bg));
+  --crepe-font-title: "Avenir Next", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --crepe-font-default: "Avenir Next", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --crepe-font-code: ui-monospace, SFMono-Regular, Menlo, monospace;
+  min-height: 55dvh;
+}
+.note-editor .ProseMirror { min-height: 52dvh; padding: 0.9rem 1rem 2rem; outline: none; }
+.note-editor img { max-width: 100%; cursor: pointer; }
 .markdown img { max-width: 100%; }
 .settings { width: min(52rem, calc(100% - 2rem)); margin: 1.5rem auto; }
 .collection-form, .token-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.6rem 0; align-items: center; }
@@ -74,5 +104,5 @@ textarea { min-height: 55dvh; resize: vertical; line-height: 1.55; font-family: 
   .shell { grid-template-columns: 1fr; }
   .sidebar, .list { border-right: 0; border-bottom: 1px solid var(--line); }
   .list { max-height: 30dvh; }
-  textarea, .preview { min-height: 40dvh; }
+  .note-editor, .note-editor .milkdown, .note-editor .ProseMirror { min-height: 40dvh; }
 }

@@ -102,6 +102,17 @@ export async function encryptAttachment(dek: Uint8Array, bytes: Uint8Array, file
   return { fileBlob, nameBlob, envelope: { kind: "dek", alg: "AES-256-GCM" } as const };
 }
 
+async function attachmentKey(
+  envelope: NoteEnvelope,
+  dek: Uint8Array,
+  collectionSecret: Uint8Array,
+  masterSecret: Uint8Array,
+): Promise<Uint8Array> {
+  if (envelope.kind !== "kem") return dek;
+  const recipientSecret = envelope.recipient === "master" ? masterSecret : collectionSecret;
+  return unwrapKeyWithSecret(recipientSecret, envelope.wrappedNoteKey);
+}
+
 export async function decryptAttachment(
   envelope: NoteEnvelope,
   dek: Uint8Array,
@@ -111,12 +122,21 @@ export async function decryptAttachment(
   ciphertextBase64: string,
 ): Promise<Uint8Array> {
   const ciphertext = bytesToBase64Url(base64ToBytes(ciphertextBase64));
-  let key = dek;
-  if (envelope.kind === "kem") {
-    const recipientSecret = envelope.recipient === "master" ? masterSecret : collectionSecret;
-    key = await unwrapKeyWithSecret(recipientSecret, envelope.wrappedNoteKey);
-  }
+  const key = await attachmentKey(envelope, dek, collectionSecret, masterSecret);
   return aesGcmDecrypt(key, { iv, ciphertext });
+}
+
+export async function decryptAttachmentFilename(
+  envelope: NoteEnvelope,
+  dek: Uint8Array,
+  collectionSecret: Uint8Array,
+  masterSecret: Uint8Array,
+  iv: string,
+  ciphertext: string,
+): Promise<string> {
+  const key = await attachmentKey(envelope, dek, collectionSecret, masterSecret);
+  const bytes = await aesGcmDecrypt(key, { iv, ciphertext });
+  return new TextDecoder().decode(bytes);
 }
 
 export { decodePublicKey, decodeSecretKey, encodePublicKey, encodeSecretKey, generateHybridKeypair, parseWrappedKey };

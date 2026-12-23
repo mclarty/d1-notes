@@ -7,6 +7,7 @@ import { cacheNotes, idbDraftStore, kvGet, kvSet, putCachedNote, readCachedNotes
 import {
   createCollectionKeys,
   decryptAttachment,
+  decryptAttachmentFilename,
   decryptNotePayload,
   encodePublicKey,
   encodeSecretKey,
@@ -19,6 +20,14 @@ import {
   unwrapCollectionSecret,
 } from "./keys";
 import { excerptFromMarkdown, renderMarkdown } from "./markdown";
+import { attachmentMarkdown, parseAttachmentHref } from "../shared/attachments";
+import {
+  destroyNoteEditor,
+  getNoteEditorMarkdown,
+  mountNoteEditor,
+  noteEditorIsFocused,
+  setNoteEditorMarkdown,
+} from "./note-editor";
 import {
   unwrapPrivateKeyWithPassphrase,
   wrapPrivateKeyWithPassphrase,
@@ -44,6 +53,16 @@ import {
   type NoteDraft,
   type SaveIndicator,
 } from "../shared/autosave";
+import {
+  captureNoteDraft,
+  editorBindingMatches,
+  noteFieldsEqual,
+  noteListExcerpt,
+  persistTargetId,
+  shouldAcceptEditorChange,
+  shouldPersistDraft,
+  type NoteFields,
+} from "../shared/note-session";
 
 interface Collection {
   id: string;
@@ -84,7 +103,6 @@ interface AppState {
   selectedNoteId: string | null;
   query: string;
   view: "notes" | "settings" | "ios-share";
-  preview: boolean;
   draftTitle: string;
   draftMarkdown: string;
   draftTags: string;
@@ -111,7 +129,6 @@ const state: AppState = {
   selectedNoteId: null,
   query: "",
   view: "notes",
-  preview: false,
   draftTitle: "",
   draftMarkdown: "",
   draftTags: "",
@@ -128,7 +145,12 @@ let editorDirty = false;
 let persistInFlight: Promise<void> | null = null;
 let persistAgain = false;
 let globalsBound = false;
-const autosave = createDebouncedTask(() => persistCurrentNote(), 1000);
+let boundNoteId: string | null = null;
+let hydratingEditor = false;
+let pendingDraft: NoteDraft | null = null;
+let editorBaseline: NoteFields | null = null;
+const noteCipherKeys = new Map<string, string>();
+const autosave = createDebouncedTask(() => persistPendingDraft(), 1000);
 
 const root = document.querySelector<HTMLDivElement>("#app")!;
 
@@ -154,7 +176,8 @@ function setSaveState(next: SaveIndicator) {
 function editorIsFocused(): boolean {
   const active = document.activeElement;
   if (!active) return false;
-  return Boolean(active.closest(".editor") && (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement));
+  if (noteEditorIsFocused()) return true;
+  return Boolean(active.closest(".editor") && (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement || (active instanceof HTMLElement && active.isContentEditable)));
 }
 
 async function boot() {
@@ -267,7 +290,10 @@ async function rememberSelectedNote() {
 async function restoreEditorFromRoute() {
   if (state.selectedNoteId && state.selectedNoteId !== "new") {
     const note = state.decrypted.get(state.selectedNoteId);
-    if (note) applyDraftFromNote(note);
+    if (note) {
+      applyDraftFromNote(note);
+      bindEditorToNote(note.id, fieldsFromNote(note));
+    }
     await rememberSelectedNote();
     return;
   }
@@ -275,6 +301,8 @@ async function restoreEditorFromRoute() {
   if (pendingNew?.pending) {
     state.selectedNoteId = "new";
     applyDraftRecord(pendingNew);
+    bindEditorToNote("new", currentEditorFields());
+    pendingDraft = pendingNew;
     editorDirty = true;
     state.saveState = navigator.onLine ? "unsaved" : "offline";
   }
@@ -308,11 +336,24 @@ async function unlockCollections() {
   }
 }
 
+function noteCipherKey(note: NoteRecord): string {
+  return `${note.iv}:${note.ciphertext}:${note.updatedAt}:${note.collectionId}`;
+}
+
 async function decryptAllNotes() {
   if (!state.masterSecret) return;
+  const previous = state.decrypted;
   const decrypted: CachedNote[] = [];
-  state.decrypted.clear();
+  const next = new Map<string, CachedNote>();
   for (const note of state.notes) {
+    const cipherKey = noteCipherKey(note);
+    const cached = previous.get(note.id);
+    if (cached && noteCipherKeys.get(note.id) === cipherKey) {
+      const reused = { ...cached, shortSlug: note.shortSlug, isPublic: note.isPublic, updatedAt: note.updatedAt };
+      decrypted.push(reused);
+      next.set(note.id, reused);
+      continue;
+    }
     const dek = state.collectionDeks.get(note.collectionId);
     const secret = state.collectionSecrets.get(note.collectionId);
     if (!dek || !secret) continue;
@@ -324,7 +365,7 @@ async function decryptAllNotes() {
         secret,
         state.masterSecret,
       );
-      const cached: CachedNote = {
+      const fresh: CachedNote = {
         id: note.id,
         collectionId: note.collectionId,
         title: payload.title,
@@ -334,11 +375,16 @@ async function decryptAllNotes() {
         isPublic: note.isPublic,
         updatedAt: note.updatedAt,
       };
-      decrypted.push(cached);
-      state.decrypted.set(note.id, cached);
+      decrypted.push(fresh);
+      next.set(note.id, fresh);
+      noteCipherKeys.set(note.id, cipherKey);
     } catch {
       // Leave undecryptable notes out of the local cache.
     }
+  }
+  state.decrypted = next;
+  for (const id of [...noteCipherKeys.keys()]) {
+    if (!next.has(id)) noteCipherKeys.delete(id);
   }
   await cacheNotes(decrypted);
 }
@@ -375,14 +421,33 @@ function currentNote(): CachedNote | undefined {
 }
 
 function render() {
-  if (document.querySelector("#noteTitle") || document.querySelector("#noteTags") || document.querySelector("#noteSlug")) {
+  if (
+    !hydratingEditor &&
+    editorBindingMatches(boundNoteId, state.selectedNoteId) &&
+    (document.querySelector("#noteTitle") || document.querySelector("#noteTags") || document.querySelector("#noteSlug") || document.querySelector("#noteEditor"))
+  ) {
     syncDraftFromDom();
   }
-  if (state.needsSetup) return renderSetup();
-  if (!state.authenticated) return renderLogin();
-  if (!state.masterSecret) return renderUnlock();
-  if (state.view === "settings") return renderSettings();
-  if (state.view === "ios-share") return renderIosShare();
+  if (state.needsSetup) {
+    void destroyNoteEditor();
+    return renderSetup();
+  }
+  if (!state.authenticated) {
+    void destroyNoteEditor();
+    return renderLogin();
+  }
+  if (!state.masterSecret) {
+    void destroyNoteEditor();
+    return renderUnlock();
+  }
+  if (state.view === "settings") {
+    void destroyNoteEditor();
+    return renderSettings();
+  }
+  if (state.view === "ios-share") {
+    void destroyNoteEditor();
+    return renderIosShare();
+  }
   renderApp();
 }
 
@@ -601,7 +666,7 @@ function noteListHtml(): string {
         (note) => `
           <button class="note-row ${state.selectedNoteId === note.id ? "active" : ""}" data-note="${note.id}">
             <strong>${escapeHtml(note.title || "Untitled")}</strong>
-            <span>${escapeHtml(note.markdown.replace(/\s+/g, " ").slice(0, 90))}</span>
+            <span>${escapeHtml(noteListExcerpt(note.markdown))}</span>
           </button>`,
       )
       .join("") || `<p class="empty">No notes yet.</p>`
@@ -637,6 +702,33 @@ function parsedDraftTags(): string[] {
     .filter(Boolean);
 }
 
+function currentEditorFields(overrides: Partial<NoteFields> = {}): NoteFields {
+  return {
+    collectionId: overrides.collectionId ?? currentCollectionId(),
+    title: (overrides.title ?? state.draftTitle).trim() || "Untitled",
+    markdown: overrides.markdown ?? state.draftMarkdown,
+    tags: overrides.tags ?? parsedDraftTags(),
+    shortSlug: overrides.shortSlug ?? (state.draftSlug || null),
+  };
+}
+
+function fieldsFromNote(note: CachedNote): NoteFields {
+  return {
+    collectionId: note.collectionId,
+    title: note.title.trim() || "Untitled",
+    markdown: note.markdown,
+    tags: [...note.tags],
+    shortSlug: note.shortSlug,
+  };
+}
+
+function bindEditorToNote(noteId: string, baseline: NoteFields) {
+  boundNoteId = noteId;
+  editorBaseline = { ...baseline, tags: [...baseline.tags] };
+  editorDirty = false;
+  pendingDraft = null;
+}
+
 function renderApp() {
   const selected = currentNote();
   const selectedCollectionId = state.draftCollectionId || selected?.collectionId || "";
@@ -652,8 +744,6 @@ function renderApp() {
           <div class="editor-toolbar">
             <select id="noteCollection">${collectionOptions}</select>
             <input id="noteSlug" placeholder="short-url" value="${escapeAttr(state.draftSlug)}" />
-            <button id="previewBtn" class="ghost">${state.preview ? "Edit" : "Preview"}</button>
-            <button id="saveBtn" class="primary">Save</button>
             ${state.popout ? "" : `<button id="popoutBtn" class="ghost">Pop out</button>`}
             <button id="publishBtn" class="ghost">${selected?.isPublic ? "Unpublish" : "Publish"}</button>
             <button id="deleteBtn" class="ghost">Delete</button>
@@ -661,11 +751,7 @@ function renderApp() {
           </div>
           <input id="noteTitle" class="title" placeholder="Title" value="${escapeAttr(state.draftTitle)}" />
           <input id="noteTags" placeholder="tags, comma separated" value="${escapeAttr(state.draftTags)}" />
-          ${
-            state.preview
-              ? `<article class="preview markdown">${renderMarkdown(state.draftMarkdown)}</article>`
-              : `<textarea id="noteBody" placeholder="Write GitHub Flavored Markdown…">${escapeHtml(state.draftMarkdown)}</textarea>`
-          }
+          <div id="noteEditor" class="note-editor" data-drop-target="true"></div>
           <label class="attach">Attach file <input id="fileInput" type="file" /></label>
         `
             : `<div class="empty-editor"><h2>Select a note</h2><p>Private notes stay encrypted in D1. Search runs locally after decrypt.</p></div>`
@@ -707,14 +793,16 @@ function renderApp() {
 
   document.querySelector("#search")?.addEventListener("input", (event) => {
     state.query = (event.target as HTMLInputElement).value;
-    render();
-    (document.querySelector("#search") as HTMLInputElement).focus();
+    refreshNoteList();
   });
   document.querySelectorAll("[data-collection]").forEach((button) => {
     button.addEventListener("click", () => {
       void flushPendingEdits().then(() => {
         state.selectedCollectionId = (button as HTMLElement).dataset.collection as string;
-        render();
+        document.querySelectorAll("[data-collection]").forEach((item) => {
+          item.classList.toggle("active", (item as HTMLElement).dataset.collection === state.selectedCollectionId);
+        });
+        refreshNoteList();
       });
     });
   });
@@ -722,7 +810,10 @@ function renderApp() {
     button.addEventListener("click", () => {
       const tag = (button as HTMLElement).dataset.tag!;
       state.selectedTag = state.selectedTag === tag ? null : tag;
-      render();
+      document.querySelectorAll("[data-tag]").forEach((item) => {
+        item.classList.toggle("active", (item as HTMLElement).dataset.tag === state.selectedTag);
+      });
+      refreshNoteList();
     });
   });
   bindNoteList();
@@ -733,13 +824,16 @@ function renderApp() {
       render();
     });
   });
-  document.querySelector("#saveBtn")?.addEventListener("click", () => void saveNote());
   document.querySelector("#popoutBtn")?.addEventListener("click", () => void popOutNote());
-  document.querySelector("#previewBtn")?.addEventListener("click", () => void togglePreview());
   document.querySelector("#publishBtn")?.addEventListener("click", () => void togglePublish());
   document.querySelector("#deleteBtn")?.addEventListener("click", () => void deleteNote());
   document.querySelector("#fileInput")?.addEventListener("change", (event) => void attachFile(event));
   bindEditorInputs();
+  bindEditorDropTarget();
+  if (state.selectedNoteId && boundNoteId !== state.selectedNoteId) {
+    bindEditorToNote(state.selectedNoteId, currentEditorFields());
+  }
+  void mountCurrentNoteEditor();
   if (state.popout) document.title = `${state.draftTitle || "Untitled"} · D1 Notes`;
 }
 
@@ -748,39 +842,110 @@ function bindEditorInputs() {
     syncDraftFromDom();
     markEditorDirty();
   };
-  for (const selector of ["#noteTitle", "#noteBody", "#noteTags", "#noteSlug"]) {
+  for (const selector of ["#noteTitle", "#noteTags", "#noteSlug"]) {
     document.querySelector(selector)?.addEventListener("input", onEdit);
   }
   document.querySelector("#noteCollection")?.addEventListener("change", onEdit);
 }
 
+function bindEditorDropTarget() {
+  const editor = document.querySelector(".editor");
+  if (!editor) return;
+  editor.addEventListener("dragover", (event) => {
+    if ([...(event as DragEvent).dataTransfer?.types ?? []].includes("Files")) {
+      event.preventDefault();
+    }
+  });
+  editor.addEventListener("drop", (event) => {
+    const files = [...((event as DragEvent).dataTransfer?.files ?? [])];
+    if (!files.length) return;
+    if ((event.target as HTMLElement | null)?.closest("#noteEditor")) return;
+    event.preventDefault();
+    void attachFiles(files);
+  });
+}
+
+async function mountCurrentNoteEditor() {
+  const host = document.querySelector<HTMLElement>("#noteEditor");
+  if (!host) {
+    await destroyNoteEditor();
+    return;
+  }
+  hydratingEditor = true;
+  const mountedFor = boundNoteId;
+  await mountNoteEditor(host, state.draftMarkdown, {
+    onChange: (markdown) => {
+      if (hydratingEditor) return;
+      if (!mountedFor || mountedFor !== boundNoteId || mountedFor !== state.selectedNoteId) return;
+      if (!editorBindingMatches(boundNoteId, state.selectedNoteId)) return;
+      const next = currentEditorFields({ markdown });
+      if (!shouldAcceptEditorChange({
+        hydrating: hydratingEditor,
+        boundNoteId,
+        selectedNoteId: state.selectedNoteId,
+        next,
+        baseline: editorBaseline,
+      })) {
+        return;
+      }
+      state.draftMarkdown = markdown;
+      markEditorDirty();
+    },
+    onUploadFile: (file) => uploadEditorFile(file),
+    resolveImageUrl: (url) => resolveEditorImageUrl(url),
+    onOpenAttachment: (id) => openAttachment(id),
+    onOpenHref: (href) => openExternalHref(href),
+    onOpenImageSrc: (src) => {
+      for (const [id, objectUrl] of attachmentObjectUrls) {
+        if (objectUrl === src) {
+          void openAttachment(id);
+          return true;
+        }
+      }
+      return false;
+    },
+  });
+  const hydrated = getNoteEditorMarkdown();
+  if (hydrated !== null) state.draftMarkdown = hydrated;
+  if (boundNoteId) editorBaseline = currentEditorFields();
+  hydratingEditor = false;
+}
+
 function markEditorDirty() {
-  if (!state.selectedNoteId) return;
+  if (!editorBindingMatches(boundNoteId, state.selectedNoteId) || hydratingEditor) return;
+  const fields = currentEditorFields();
+  if (editorBaseline && noteFieldsEqual(fields, editorBaseline)) return;
+  const captured = captureNoteDraft(boundNoteId!, fields);
+  pendingDraft = {
+    id: captured.id,
+    collectionId: captured.collectionId,
+    title: captured.title,
+    markdown: captured.markdown,
+    tags: captured.tags,
+    shortSlug: captured.shortSlug,
+    updatedAt: captured.updatedAt,
+    pending: true,
+    isNew: captured.id === "new",
+  };
   editorDirty = true;
   setSaveState("unsaved");
-  void backupCurrentDraft();
+  void backupCapturedDraft(pendingDraft);
   autosave.schedule();
 }
 
+async function backupCapturedDraft(draft: NoteDraft): Promise<NoteDraft> {
+  const stored = await backupDraft(idbDraftStore, draft);
+  applyDraftLocally(stored);
+  return stored;
+}
+
 async function backupCurrentDraft(): Promise<NoteDraft | null> {
-  if (!state.selectedNoteId) return null;
+  if (pendingDraft) return backupCapturedDraft(pendingDraft);
+  if (!editorBindingMatches(boundNoteId, state.selectedNoteId)) return pendingDraft;
   syncDraftFromDom();
-  const collectionId = currentCollectionId();
-  if (!collectionId) return null;
-  const draft: NoteDraft = {
-    id: state.selectedNoteId,
-    collectionId,
-    title: state.draftTitle.trim() || "Untitled",
-    markdown: state.draftMarkdown,
-    tags: parsedDraftTags(),
-    shortSlug: state.draftSlug || null,
-    updatedAt: Date.now(),
-    pending: true,
-    isNew: state.selectedNoteId === "new",
-  };
-  await backupDraft(idbDraftStore, draft);
-  applyDraftLocally(draft);
-  return draft;
+  if (!editorDirty) return null;
+  markEditorDirty();
+  return pendingDraft ? backupCapturedDraft(pendingDraft) : null;
 }
 
 function applyDraftLocally(draft: NoteDraft) {
@@ -801,62 +966,100 @@ function applyDraftLocally(draft: NoteDraft) {
   refreshNoteList();
 }
 
+function highlightSelectedNote() {
+  document.querySelectorAll("[data-note]").forEach((button) => {
+    button.classList.toggle("active", (button as HTMLElement).dataset.note === state.selectedNoteId);
+  });
+}
+
+function paintEditorFields() {
+  const title = document.querySelector("#noteTitle") as HTMLInputElement | null;
+  const tags = document.querySelector("#noteTags") as HTMLInputElement | null;
+  const slug = document.querySelector("#noteSlug") as HTMLInputElement | null;
+  const collection = document.querySelector("#noteCollection") as HTMLSelectElement | null;
+  if (title) title.value = state.draftTitle;
+  if (tags) tags.value = state.draftTags;
+  if (slug) slug.value = state.draftSlug;
+  if (collection && state.draftCollectionId) collection.value = state.draftCollectionId;
+}
+
 async function selectNote(id: string) {
-  if (state.selectedNoteId && state.selectedNoteId !== id) await flushPendingEdits();
+  if (state.selectedNoteId === id) return;
+  await flushPendingEdits();
   const note = state.decrypted.get(id);
   if (!note) return;
+  hydratingEditor = true;
   state.selectedNoteId = id;
   applyDraftFromNote(note);
-  state.preview = false;
-  editorDirty = false;
+  bindEditorToNote(id, fieldsFromNote(note));
   state.saveState = "idle";
-  await rememberSelectedNote();
-  render();
+  if (document.querySelector("#noteTitle") && document.querySelector("#noteEditor")) {
+    highlightSelectedNote();
+    paintEditorFields();
+    await mountCurrentNoteEditor();
+  } else {
+    render();
+  }
+  void rememberSelectedNote();
 }
 
 async function startNewNote() {
   await flushPendingEdits();
+  hydratingEditor = true;
   state.selectedNoteId = "new";
   state.draftTitle = "";
   state.draftMarkdown = "";
   state.draftTags = "";
   state.draftSlug = "";
-  state.preview = false;
-  editorDirty = false;
   state.saveState = "idle";
   if (state.selectedCollectionId === "all" && state.collections[0]) {
     state.selectedCollectionId = state.collections[0].id;
   }
   state.draftCollectionId =
     state.selectedCollectionId === "all" ? state.collections[0]?.id ?? "" : state.selectedCollectionId;
+  bindEditorToNote("new", currentEditorFields());
   render();
 }
 
 function syncDraftFromDom() {
+  if (!editorBindingMatches(boundNoteId, state.selectedNoteId)) return;
   const title = document.querySelector("#noteTitle") as HTMLInputElement | null;
-  const body = document.querySelector("#noteBody") as HTMLTextAreaElement | null;
+  const markdown = getNoteEditorMarkdown();
   const tags = document.querySelector("#noteTags") as HTMLInputElement | null;
   const slug = document.querySelector("#noteSlug") as HTMLInputElement | null;
   const collection = document.querySelector("#noteCollection") as HTMLSelectElement | null;
   if (title) state.draftTitle = title.value;
-  if (body) state.draftMarkdown = body.value;
+  if (markdown !== null) state.draftMarkdown = markdown;
   if (tags) state.draftTags = tags.value;
   if (slug) state.draftSlug = slug.value;
   if (collection) state.draftCollectionId = collection.value;
 }
 
+function captureDirtyEditorIfNeeded() {
+  if (!editorBindingMatches(boundNoteId, state.selectedNoteId) || hydratingEditor) return;
+  syncDraftFromDom();
+  const fields = currentEditorFields();
+  if (editorBaseline && noteFieldsEqual(fields, editorBaseline) && !editorDirty) return;
+  if (editorBaseline && noteFieldsEqual(fields, editorBaseline)) {
+    editorDirty = false;
+    pendingDraft = null;
+    return;
+  }
+  markEditorDirty();
+}
+
 async function flushPendingEdits() {
-  await autosave.flush();
-  if (editorDirty) await persistCurrentNote();
+  captureDirtyEditorIfNeeded();
+  autosave.cancel();
+  if (pendingDraft) await persistPendingDraft();
 }
 
 async function saveNote() {
   autosave.cancel();
-  await persistCurrentNote();
+  await persistPendingDraft();
 }
 
-async function persistCurrentNote() {
-  if (!state.selectedNoteId) return;
+async function persistPendingDraft() {
   persistAgain = true;
   if (persistInFlight) {
     await persistInFlight;
@@ -865,7 +1068,7 @@ async function persistCurrentNote() {
   persistInFlight = (async () => {
     while (persistAgain) {
       persistAgain = false;
-      await persistCurrentNoteOnce();
+      await persistCapturedDraft();
     }
   })().finally(() => {
     persistInFlight = null;
@@ -873,13 +1076,40 @@ async function persistCurrentNote() {
   await persistInFlight;
 }
 
-async function persistCurrentNoteOnce() {
-  if (!state.selectedNoteId) return;
-  const draft = await backupCurrentDraft();
-  if (!draft) return setStatus("Create a collection first.");
+async function persistCurrentNote() {
+  captureDirtyEditorIfNeeded();
+  if (!pendingDraft && editorDirty) markEditorDirty();
+  if (!pendingDraft && boundNoteId === "new" && editorBindingMatches(boundNoteId, state.selectedNoteId)) {
+    const fields = currentEditorFields();
+    pendingDraft = {
+      id: "new",
+      collectionId: fields.collectionId,
+      title: fields.title,
+      markdown: fields.markdown,
+      tags: fields.tags,
+      shortSlug: fields.shortSlug,
+      updatedAt: Date.now(),
+      pending: true,
+      isNew: true,
+    };
+  }
+  await persistPendingDraft();
+}
+
+async function persistCapturedDraft() {
+  const draft = pendingDraft;
+  if (!draft) return;
+  const targetId = persistTargetId(draft);
+  const baseline = editorBaseline && boundNoteId === targetId ? editorBaseline : fieldsFromCached(targetId);
+  if (!shouldPersistDraft(draft, baseline, true) && targetId !== "new") {
+    pendingDraft = null;
+    if (boundNoteId === targetId) editorDirty = false;
+    return;
+  }
+  await backupCapturedDraft(draft);
   const dek = state.collectionDeks.get(draft.collectionId);
   if (!dek) return setStatus("Collection key unavailable.");
-  setSaveState("saving");
+  if (boundNoteId === targetId) setSaveState("saving");
   const payload: NotePayload = {
     title: draft.title,
     markdown: draft.markdown,
@@ -888,9 +1118,9 @@ async function persistCurrentNoteOnce() {
   try {
     if (!navigator.onLine) throw new TypeError("Failed to fetch");
     const encrypted = await encryptNoteWithDek(dek, payload);
-    let noteId = state.selectedNoteId;
+    let noteId = targetId;
     let updatedAt = Date.now();
-    if (noteId === "new") {
+    if (targetId === "new") {
       const { note } = await api<{ note: NoteRecord }>("/api/notes", {
         method: "POST",
         body: JSON.stringify({
@@ -904,10 +1134,12 @@ async function persistCurrentNoteOnce() {
       await markDraftSynced(idbDraftStore, "new", note.id);
       noteId = note.id;
       updatedAt = note.updatedAt;
-      state.selectedNoteId = note.id;
+      if (state.selectedNoteId === "new") state.selectedNoteId = note.id;
+      if (boundNoteId === "new") boundNoteId = note.id;
       state.notes = [note, ...state.notes.filter((item) => item.id !== note.id)];
-    } else if (noteId) {
-      const { note } = await api<{ note: NoteRecord }>(`/api/notes/${noteId}`, {
+      noteCipherKeys.set(note.id, noteCipherKey(note));
+    } else {
+      const { note } = await api<{ note: NoteRecord }>(`/api/notes/${targetId}`, {
         method: "PATCH",
         body: JSON.stringify({
           collectionId: draft.collectionId,
@@ -917,39 +1149,59 @@ async function persistCurrentNoteOnce() {
           shortSlug: draft.shortSlug,
         }),
       });
-      await markDraftSynced(idbDraftStore, noteId);
+      await markDraftSynced(idbDraftStore, targetId);
       updatedAt = note.updatedAt;
       state.notes = state.notes.map((item) => (item.id === note.id ? note : item));
+      noteCipherKeys.set(note.id, noteCipherKey(note));
     }
     const cached: CachedNote = {
-      id: noteId!,
+      id: noteId,
       collectionId: draft.collectionId,
       title: draft.title,
       markdown: draft.markdown,
       tags: draft.tags,
       shortSlug: draft.shortSlug,
-      isPublic: currentNote()?.isPublic ?? false,
+      isPublic: state.decrypted.get(noteId)?.isPublic ?? false,
       updatedAt,
     };
     state.decrypted.set(cached.id, cached);
     await putCachedNote(cached);
-    editorDirty = false;
-    setSaveState("saved");
+    if (pendingDraft?.id === targetId || pendingDraft?.id === "new") pendingDraft = null;
+    if (boundNoteId === noteId || boundNoteId === targetId) {
+      editorDirty = false;
+      editorBaseline = {
+        collectionId: draft.collectionId,
+        title: draft.title,
+        markdown: draft.markdown,
+        tags: [...draft.tags],
+        shortSlug: draft.shortSlug,
+      };
+      setSaveState("saved");
+    }
     setStatus("");
     refreshNoteList();
-    await rememberSelectedNote();
+    if (state.selectedNoteId === noteId) void rememberSelectedNote();
     notesChannel?.postMessage({ type: "note-saved", noteId: cached.id, updatedAt, source: WINDOW_ID });
-    if (state.popout) document.title = `${cached.title || "Untitled"} · D1 Notes`;
+    if (state.popout && state.selectedNoteId === noteId) document.title = `${cached.title || "Untitled"} · D1 Notes`;
   } catch (err) {
     if (isNetworkFailure(err, navigator.onLine)) {
-      editorDirty = false;
-      setSaveState("offline");
+      if (boundNoteId === targetId) {
+        editorDirty = false;
+        setSaveState("offline");
+      }
       return;
     }
-    editorDirty = true;
-    setSaveState("unsaved");
+    if (boundNoteId === targetId) {
+      editorDirty = true;
+      setSaveState("unsaved");
+    }
     setStatus(err instanceof Error ? err.message : "Save failed");
   }
+}
+
+function fieldsFromCached(noteId: string): NoteFields | null {
+  const note = state.decrypted.get(noteId);
+  return note ? fieldsFromNote(note) : null;
 }
 
 async function syncPendingDrafts() {
@@ -1007,24 +1259,18 @@ async function syncPendingDrafts() {
   }
 }
 
-async function togglePreview() {
-  await flushPendingEdits();
-  syncDraftFromDom();
-  state.preview = !state.preview;
-  render();
-}
-
 async function popOutNote() {
   await flushPendingEdits();
   if (state.selectedNoteId === "new") await persistCurrentNote();
   const noteId = state.selectedNoteId;
-  if (!noteId || noteId === "new") return setStatus("Save the note before popping it out.");
+  if (!noteId || noteId === "new") return setStatus("Could not pop out this note yet.");
   window.open(buildPopoutUrl(noteId), popoutWindowName(noteId), POPOUT_WINDOW_FEATURES);
 }
 
 async function togglePublish() {
   await flushPendingEdits();
-  if (!state.selectedNoteId || state.selectedNoteId === "new") return setStatus("Save the note first.");
+  if (!state.selectedNoteId || state.selectedNoteId === "new") await persistCurrentNote();
+  if (!state.selectedNoteId || state.selectedNoteId === "new") return setStatus("Could not publish this note yet.");
   const note = state.notes.find((item) => item.id === state.selectedNoteId);
   if (!note) return;
   try {
@@ -1057,6 +1303,8 @@ async function deleteNote() {
   if (!confirm("Delete this note?")) return;
   autosave.cancel();
   editorDirty = false;
+  pendingDraft = null;
+  boundNoteId = null;
   const noteId = state.selectedNoteId;
   await api(`/api/notes/${noteId}`, { method: "DELETE" });
   await idbDraftStore.delete(noteId);
@@ -1079,7 +1327,7 @@ function bindGlobalEditorEvents() {
     if (document.visibilityState === "hidden") void flushPendingEdits();
   });
   window.addEventListener("beforeunload", () => {
-    void backupCurrentDraft();
+    if (pendingDraft) void backupCapturedDraft(pendingDraft);
     void flushPendingEdits();
   });
   window.addEventListener("offline", () => {
@@ -1116,7 +1364,10 @@ async function refreshFromOtherWindows() {
         editorFocused: editorIsFocused(),
       })) {
         applyDraftFromNote(note);
+        bindEditorToNote(note.id, fieldsFromNote(note));
+        hydratingEditor = true;
         applyDraftFieldsToDom(note);
+        hydratingEditor = false;
       }
     }
     refreshNoteList();
@@ -1142,35 +1393,64 @@ async function applyRemoteNoteUpdate(noteId: string) {
   const note = state.decrypted.get(noteId);
   if (!note) return;
   applyDraftFromNote(note);
+  bindEditorToNote(note.id, fieldsFromNote(note));
+  hydratingEditor = true;
   applyDraftFieldsToDom(note);
+  hydratingEditor = false;
   setSaveState("saved");
 }
 
 function applyDraftFieldsToDom(note: CachedNote) {
   const title = document.querySelector("#noteTitle") as HTMLInputElement | null;
-  const body = document.querySelector("#noteBody") as HTMLTextAreaElement | null;
   const tags = document.querySelector("#noteTags") as HTMLInputElement | null;
   const slug = document.querySelector("#noteSlug") as HTMLInputElement | null;
   const collection = document.querySelector("#noteCollection") as HTMLSelectElement | null;
   if (title) title.value = note.title;
-  if (body) body.value = note.markdown;
+  setNoteEditorMarkdown(note.markdown);
   if (tags) tags.value = note.tags.join(", ");
   if (slug) slug.value = note.shortSlug ?? "";
   if (collection) collection.value = note.collectionId;
-  if (state.preview) {
-    const preview = document.querySelector(".preview");
-    if (preview) preview.innerHTML = renderMarkdown(note.markdown);
-  }
 }
 
 async function attachFile(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = [...(input.files ?? [])];
+  input.value = "";
+  await attachFiles(files);
+}
+
+async function attachFiles(files: File[]) {
+  if (!files.length) return;
+  try {
+    for (const file of files) {
+      const uploaded = await uploadEditorFile(file);
+      syncDraftFromDom();
+      const next = `${state.draftMarkdown.replace(/\s+$/, "")}\n\n${uploaded.markdown}\n`;
+      state.draftMarkdown = next;
+      setNoteEditorMarkdown(next);
+      markEditorDirty();
+    }
+    await saveNote();
+  } catch (err) {
+    setStatus(err instanceof Error ? err.message : "Could not attach file");
+  }
+}
+
+async function ensurePersistedNote(): Promise<{ id: string; collectionId: string }> {
   await flushPendingEdits();
-  const file = (event.target as HTMLInputElement).files?.[0];
-  if (!file || !state.selectedNoteId || state.selectedNoteId === "new") return setStatus("Save the note before attaching files.");
-  const note = state.notes.find((item) => item.id === state.selectedNoteId);
-  if (!note) return;
+  if (!state.selectedNoteId) throw new Error("Select a note first.");
+  if (state.selectedNoteId === "new") await persistCurrentNote();
+  const noteId = state.selectedNoteId;
+  if (!noteId || noteId === "new") throw new Error("Could not save the note before attaching files.");
+  const collectionId = currentCollectionId() || currentNote()?.collectionId || "";
+  if (!collectionId) throw new Error("Collection unavailable.");
+  return { id: noteId, collectionId };
+}
+
+async function uploadEditorFile(file: File): Promise<{ id: string; markdown: string }> {
+  const note = await ensurePersistedNote();
   const dek = state.collectionDeks.get(note.collectionId);
-  if (!dek) return;
+  if (!dek) throw new Error("Collection key unavailable.");
   const encrypted = await encryptAttachment(dek, new Uint8Array(await file.arrayBuffer()), file.name);
   const form = new FormData();
   form.set("collectionId", note.collectionId);
@@ -1182,13 +1462,93 @@ async function attachFile(event: Event) {
   form.set("envelope", JSON.stringify(encrypted.envelope));
   form.set("file", new File([toArrayBuffer(base64UrlToBytes(encrypted.fileBlob.ciphertext))], "blob.bin"));
   const { id } = await api<{ id: string }>("/api/attachments", { method: "POST", body: form });
-  syncDraftFromDom();
-  const isImage = file.type.startsWith("image/");
-  state.draftMarkdown += isImage ? `\n\n![${file.name}](/api/attachments/${id})\n` : `\n\n[${file.name}](/api/attachments/${id})\n`;
-  const body = document.querySelector("#noteBody") as HTMLTextAreaElement | null;
-  if (body) body.value = state.draftMarkdown;
-  await saveNote();
-  if (state.preview) render();
+  return { id, markdown: attachmentMarkdown(file.name, id, file.type || "application/octet-stream") };
+}
+
+interface AttachmentPayload {
+  id: string;
+  collectionId: string;
+  noteId: string | null;
+  filenameCiphertext: string;
+  filenameIv: string;
+  contentType: string;
+  size: number;
+  iv: string;
+  envelope: NoteRecord["envelope"];
+  ciphertextBase64: string;
+}
+
+const attachmentObjectUrls = new Map<string, string>();
+
+async function fetchDecryptedAttachment(id: string): Promise<{ blob: Blob; filename: string; contentType: string }> {
+  if (!state.masterSecret) throw new Error("Vault is locked.");
+  const payload = await api<AttachmentPayload>(`/api/attachments/${id}`);
+  const dek = state.collectionDeks.get(payload.collectionId);
+  const secret = state.collectionSecrets.get(payload.collectionId);
+  if (!dek || !secret) throw new Error("Collection key unavailable.");
+  const bytes = await decryptAttachment(
+    payload.envelope,
+    dek,
+    secret,
+    state.masterSecret,
+    payload.iv,
+    payload.ciphertextBase64,
+  );
+  let filename = "attachment";
+  try {
+    filename = await decryptAttachmentFilename(
+      payload.envelope,
+      dek,
+      secret,
+      state.masterSecret,
+      payload.filenameIv,
+      payload.filenameCiphertext,
+    );
+  } catch {
+    // Keep a generic filename if the stored name cannot be decrypted.
+  }
+  return {
+    blob: new Blob([toArrayBuffer(bytes)], { type: payload.contentType || "application/octet-stream" }),
+    filename,
+    contentType: payload.contentType || "application/octet-stream",
+  };
+}
+
+async function resolveEditorImageUrl(url: string): Promise<string> {
+  const attachment = parseAttachmentHref(url);
+  if (!attachment) return url;
+  const cached = attachmentObjectUrls.get(attachment.id);
+  if (cached) return cached;
+  try {
+    const decrypted = await fetchDecryptedAttachment(attachment.id);
+    const objectUrl = URL.createObjectURL(decrypted.blob);
+    attachmentObjectUrls.set(attachment.id, objectUrl);
+    return objectUrl;
+  } catch {
+    return url;
+  }
+}
+
+async function openAttachment(id: string) {
+  try {
+    const decrypted = await fetchDecryptedAttachment(id);
+    const objectUrl = URL.createObjectURL(decrypted.blob);
+    const opened = window.open(objectUrl, "_blank", "noopener,noreferrer");
+    if (!opened) {
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = decrypted.filename;
+      link.rel = "noopener";
+      link.click();
+    }
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+  } catch (err) {
+    setStatus(err instanceof Error ? err.message : "Could not open attachment");
+  }
+}
+
+function openExternalHref(href: string) {
+  window.open(href, "_blank", "noopener,noreferrer");
 }
 
 function renderSettings() {
@@ -1440,7 +1800,6 @@ function base64UrlToBytes(value: string): Uint8Array {
 }
 
 void $;
-void decryptAttachment;
 void bytesToBase64;
 
 boot().catch(async (err) => {
