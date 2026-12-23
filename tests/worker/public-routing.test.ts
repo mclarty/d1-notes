@@ -1,6 +1,7 @@
 import { applyD1Migrations, reset } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { sha256Hex } from "../../src/shared/bytes";
 
 async function seedPublicNote() {
   const now = Date.now();
@@ -52,5 +53,54 @@ describe("public SSR routing", () => {
   it("hides unpublished collection hosts", async () => {
     const response = await exports.default.fetch("https://personal.mclarty.me/");
     expect(response.status).toBe(404);
+  });
+
+  it("updates the public collection header after a published note moves collections", async () => {
+    const now = Date.now();
+    const session = "public-collection-session";
+    await env.DB.prepare(
+      `INSERT INTO collections (id, name, slug, description, public_enabled, wrapped_dek, public_key, wrapped_private_key, created_at, updated_at)
+       VALUES ('col-personal', 'Personal', 'personal', 'Private notes', 0, '{}', 'cGs', '{}', ?, ?)`,
+    )
+      .bind(now, now)
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO owner (id, display_name, webauthn_user_id, master_public_key, recovery_wrapped_private_key, created_at)
+       VALUES ('owner', 'Nick', 'dXNlcg', 'cHVibGlj', '{}', ?)`,
+    )
+      .bind(now)
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO sessions (id, token_hash, created_at, expires_at, last_seen_at) VALUES ('sess', ?, ?, ?, ?)`,
+    )
+      .bind(await sha256Hex(session), now, now + 60_000, now)
+      .run();
+
+    const before = await exports.default.fetch("https://notes.mclarty.me/hello-world");
+    expect(before.status).toBe(200);
+    expect(await before.text()).toContain('<div class="brand">Blog</div>');
+
+    const moved = await exports.default.fetch("https://notes.mclarty.me/api/notes/note-1", {
+      method: "PATCH",
+      headers: {
+        cookie: `d1notes_session=${session}`,
+        origin: "https://notes.mclarty.me",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ collectionId: "col-personal" }),
+    });
+    expect(moved.status).toBe(200);
+
+    const snapshot = await env.DB.prepare("SELECT collection_id FROM public_notes WHERE note_id = ?")
+      .bind("note-1")
+      .first<{ collection_id: string }>();
+    expect(snapshot?.collection_id).toBe("col-personal");
+
+    const after = await exports.default.fetch("https://notes.mclarty.me/hello-world");
+    expect(after.status).toBe(200);
+    const body = await after.text();
+    expect(body).toContain('<div class="brand">Personal</div>');
+    expect(body).toContain('og:site_name" content="Personal"');
+    expect(body).not.toContain('<div class="brand">Blog</div>');
   });
 });

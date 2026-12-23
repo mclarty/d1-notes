@@ -186,12 +186,17 @@ export async function handleUpdateNote(request: Request, env: Env, noteId: strin
   const shortSlug =
     body.shortSlug === undefined ? existing.short_slug : body.shortSlug ? normalizeSlug(body.shortSlug) : null;
   if (shortSlug && !isValidShortSlug(shortSlug)) return error("Invalid short slug");
+  const collectionId = body.collectionId ?? existing.collection_id;
+  if (body.collectionId) {
+    const collection = await env.DB.prepare("SELECT id FROM collections WHERE id = ?").bind(collectionId).first();
+    if (!collection) return error("Collection not found", 404);
+  }
   try {
     await env.DB.prepare(
       `UPDATE notes SET collection_id = ?, ciphertext = ?, iv = ?, envelope = ?, short_slug = ?, updated_at = ? WHERE id = ?`,
     )
       .bind(
-        body.collectionId ?? existing.collection_id,
+        collectionId,
         body.ciphertext ?? existing.ciphertext,
         body.iv ?? existing.iv,
         JSON.stringify(body.envelope ?? JSON.parse(existing.envelope)),
@@ -203,9 +208,9 @@ export async function handleUpdateNote(request: Request, env: Env, noteId: strin
   } catch {
     return error("Short slug already exists", 409);
   }
-  if (existing.is_public && shortSlug !== existing.short_slug) {
-    await env.DB.prepare("UPDATE public_notes SET short_slug = ?, updated_at = ? WHERE note_id = ?")
-      .bind(shortSlug, now(), noteId)
+  if (existing.is_public) {
+    await env.DB.prepare("UPDATE public_notes SET collection_id = ?, short_slug = ?, updated_at = ? WHERE note_id = ?")
+      .bind(collectionId, shortSlug, now(), noteId)
       .run();
   }
   const row = await env.DB.prepare("SELECT * FROM notes WHERE id = ?").bind(noteId).first<NoteRow>();
@@ -254,6 +259,7 @@ export async function handlePublishNote(request: Request, env: Env, noteId: stri
       `INSERT INTO public_notes (note_id, collection_id, short_slug, title, markdown, html, excerpt, published_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(note_id) DO UPDATE SET
+         collection_id = excluded.collection_id,
          short_slug = excluded.short_slug,
          title = excluded.title,
          markdown = excluded.markdown,

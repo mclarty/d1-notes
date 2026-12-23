@@ -269,6 +269,7 @@ button:disabled { cursor: default; opacity: 0.45; }
   border: 0;
 }
 .editor-meta-row {
+  --meta-control-height: 2.4rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.7rem 1rem;
@@ -286,14 +287,34 @@ button:disabled { cursor: default; opacity: 0.45; }
   letter-spacing: 0.06em;
   text-transform: uppercase;
   font-weight: 700;
+  line-height: 1.2;
 }
 .slug-field { flex: 0.8; opacity: 0.78; }
 .slug-field:focus-within { opacity: 1; }
-.slug-control { display: flex; align-items: center; gap: 0.25rem; }
+#noteCollection,
+#noteSlug {
+  height: var(--meta-control-height);
+  min-height: var(--meta-control-height);
+  padding: 0 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.2;
+}
+.slug-control {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: var(--meta-control-height);
+}
 .slug-control input {
-  font-size: 0.86rem;
-  padding: 0.48rem 0.7rem;
+  flex: 1;
+  min-width: 0;
+  width: auto;
   color: var(--muted);
+}
+.slug-control .icon-btn.quiet {
+  width: var(--meta-control-height);
+  height: var(--meta-control-height);
+  flex: none;
 }
 .tag-editor {
   display: flex;
