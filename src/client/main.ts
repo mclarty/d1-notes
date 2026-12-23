@@ -1029,9 +1029,12 @@ async function goMobileBack() {
 }
 
 function bindMobileBackButtons() {
-  document.querySelector("#listBackBtn")?.addEventListener("click", () => void goMobileBack());
-  document.querySelector("#editorBackBtn")?.addEventListener("click", () => void goMobileBack());
-  document.querySelector("#listNewNoteBtn")?.addEventListener("click", () => void startNewNote());
+  const listBack = document.querySelector<HTMLButtonElement>("#listBackBtn");
+  const editorBack = document.querySelector<HTMLButtonElement>("#editorBackBtn");
+  const listNew = document.querySelector<HTMLButtonElement>("#listNewNoteBtn");
+  if (listBack) listBack.onclick = () => void goMobileBack();
+  if (editorBack) editorBack.onclick = () => void goMobileBack();
+  if (listNew) listNew.onclick = () => void startNewNote();
 }
 
 function bindSwipeBack() {
