@@ -45,7 +45,7 @@ export function saveIndicatorLabel(state: SaveIndicator): string {
     case "saved":
       return "Saved";
     case "offline":
-      return "Offline — saved locally";
+      return "Offline draft";
     default:
       return "";
   }

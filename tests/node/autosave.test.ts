@@ -82,7 +82,7 @@ describe("autosave debounce and flush", () => {
     expect(saveIndicatorLabel("unsaved")).toBe("Unsaved changes…");
     expect(saveIndicatorLabel("saving")).toBe("Saving…");
     expect(saveIndicatorLabel("saved")).toBe("Saved");
-    expect(saveIndicatorLabel("offline")).toBe("Offline — saved locally");
+    expect(saveIndicatorLabel("offline")).toBe("Offline draft");
   });
 });
 
