@@ -44,6 +44,10 @@ export function removeTagFromList(tags: string[], raw: string): string[] {
   return tags.filter((tag) => tag.toLowerCase() !== key);
 }
 
+export function nextSelectedTag(current: string | null, tapped: string): string | null {
+  return current === tapped ? null : tapped;
+}
+
 export function splitTagInput(raw: string): string[] {
   const tags: string[] = [];
   const seen = new Set<string>();

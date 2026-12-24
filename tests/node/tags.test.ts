@@ -5,6 +5,7 @@ import {
   formatCommittedTags,
   normalizeTag,
   parseCommittedTags,
+  nextSelectedTag,
   removeTagFromList,
   splitTagInput,
 } from "../../src/shared/tags";
@@ -32,5 +33,11 @@ describe("tag parsing", () => {
   it("removes a tag case-insensitively and formats the stored list", () => {
     expect(removeTagFromList(["receipt", "Travel"], "travel")).toEqual(["receipt"]);
     expect(formatCommittedTags([" receipt ", "#travel", "receipt"])).toBe("receipt, travel");
+  });
+
+  it("toggles a selected tag filter off when the same tag is tapped again", () => {
+    expect(nextSelectedTag(null, "receipt")).toBe("receipt");
+    expect(nextSelectedTag("receipt", "travel")).toBe("travel");
+    expect(nextSelectedTag("receipt", "receipt")).toBeNull();
   });
 });

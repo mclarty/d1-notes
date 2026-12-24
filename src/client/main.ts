@@ -110,6 +110,7 @@ import {
   addTagToList,
   consumeTagDelimiters,
   formatCommittedTags,
+  nextSelectedTag,
   parseCommittedTags,
   removeTagFromList,
   tagsEqual,
@@ -986,9 +987,14 @@ function activeListTitle(): string {
     state.selectedCollectionId === "all"
       ? "All notes"
       : state.collections.find((item) => item.id === state.selectedCollectionId)?.name ?? "Notes";
-  if (state.selectedTag) return `${collection} · #${state.selectedTag}`;
   if (state.query.trim()) return `${collection} · Search`;
   return collection;
+}
+
+function tagFilterChipHtml(): string {
+  if (!state.selectedTag) return "";
+  const tag = state.selectedTag;
+  return `<button type="button" class="tag-filter-chip" id="clearTagFilter" aria-label="Clear tag filter ${escapeAttr(tag)}"><span class="tag-filter-chip-label">#${escapeHtml(tag)}</span><span aria-hidden="true">×</span></button>`;
 }
 
 function listHeadHtml(): string {
@@ -996,6 +1002,7 @@ function listHeadHtml(): string {
     <header class="list-head">
       <button id="listBackBtn" class="icon-btn mobile-back" type="button" aria-label="Back to collections" title="Back">${iconSvg("back")}</button>
       <strong class="list-title">${escapeHtml(activeListTitle())}</strong>
+      ${tagFilterChipHtml()}
       <button id="listNewNoteBtn" class="ghost list-new-note" type="button">New Note</button>
     </header>`;
 }
@@ -1032,9 +1039,31 @@ function bindMobileBackButtons() {
   const listBack = document.querySelector<HTMLButtonElement>("#listBackBtn");
   const editorBack = document.querySelector<HTMLButtonElement>("#editorBackBtn");
   const listNew = document.querySelector<HTMLButtonElement>("#listNewNoteBtn");
+  const clearTag = document.querySelector<HTMLButtonElement>("#clearTagFilter");
   if (listBack) listBack.onclick = () => void goMobileBack();
   if (editorBack) editorBack.onclick = () => void goMobileBack();
   if (listNew) listNew.onclick = () => void startNewNote();
+  if (clearTag) clearTag.onclick = () => clearSelectedTagFilter();
+}
+
+function syncTagFilterButtons() {
+  document.querySelectorAll("[data-tag]").forEach((item) => {
+    const active = (item as HTMLElement).dataset.tag === state.selectedTag;
+    item.classList.toggle("active", active);
+    item.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function applySelectedTag(tag: string | null) {
+  state.selectedTag = tag;
+  resetListPage();
+  syncTagFilterButtons();
+  refreshNoteList();
+}
+
+function clearSelectedTagFilter() {
+  if (!state.selectedTag) return;
+  applySelectedTag(null);
 }
 
 function bindSwipeBack() {
@@ -1150,7 +1179,10 @@ function sidebarTagsHtml(): string {
   const tags = allTags();
   return (
     tags
-      .map((tag) => `<button class="tag ${state.selectedTag === tag ? "active" : ""}" data-tag="${escapeAttr(tag)}">#${escapeHtml(tag)}</button>`)
+      .map(
+        (tag) =>
+          `<button class="tag ${state.selectedTag === tag ? "active" : ""}" data-tag="${escapeAttr(tag)}" aria-pressed="${state.selectedTag === tag}">#${escapeHtml(tag)}</button>`,
+      )
       .join("") || `<p class="empty tight">No tags yet.</p>`
   );
 }
@@ -1175,14 +1207,9 @@ function bindTagFilters() {
   document.querySelectorAll("[data-tag]").forEach((button) => {
     button.addEventListener("click", () => {
       const tag = (button as HTMLElement).dataset.tag!;
-      if (isMobileLayout()) state.selectedTag = tag;
-      else state.selectedTag = state.selectedTag === tag ? null : tag;
-      resetListPage();
-      document.querySelectorAll("[data-tag]").forEach((item) => {
-        item.classList.toggle("active", (item as HTMLElement).dataset.tag === state.selectedTag);
-      });
-      refreshNoteList();
-      if (isMobileLayout()) applyMobileNav({ type: "open-tag" });
+      const next = nextSelectedTag(state.selectedTag, tag);
+      applySelectedTag(next);
+      if (isMobileLayout() && next) applyMobileNav({ type: "open-tag" });
     });
   });
 }
