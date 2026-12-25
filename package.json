@@ -5,17 +5,18 @@
   "description": "D1 Notes — privately hosted, single-user notes and receipt archive on Cloudflare Workers, D1, and R2.",
   "type": "module",
   "scripts": {
-    "dev": "npm run build:client && wrangler dev",
+    "dev": "npm run build:client && node scripts/wrangler.mjs dev",
     "build:client": "vite build",
-    "build": "npm run build:client && wrangler deploy --dry-run --outdir dist/worker",
-    "typecheck": "wrangler types && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.worker-tests.json --noEmit",
+    "build": "npm run build:client && wrangler deploy --dry-run --outdir dist/worker --config wrangler.jsonc",
+    "typecheck": "wrangler types --config wrangler.jsonc && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.worker-tests.json --noEmit",
     "test": "vitest run --config vitest.node.config.ts && vitest run --config vitest.worker.config.ts",
     "test:node": "vitest run --config vitest.node.config.ts",
     "test:worker": "vitest run --config vitest.worker.config.ts",
-    "cf-typegen": "wrangler types",
-    "db:migrate:local": "wrangler d1 migrations apply d1-notes --local",
-    "db:migrate:remote": "wrangler d1 migrations apply d1-notes --remote",
-    "deploy": "npm run build:client && wrangler deploy"
+    "cf-typegen": "wrangler types --config wrangler.jsonc",
+    "setup": "node scripts/setup.mjs",
+    "db:migrate:local": "node scripts/wrangler.mjs d1 migrations apply d1-notes --local",
+    "db:migrate:remote": "node scripts/wrangler.mjs d1 migrations apply d1-notes --remote",
+    "deploy": "npm run build:client && node scripts/wrangler.mjs deploy"
   },
   "engines": {
     "node": ">=20.19.0"
@@ -30,7 +31,8 @@
     "dompurify": "^3.5.2",
     "highlight.js": "^11.13.0",
     "marked": "^18.4.4",
-    "minisearch": "^7.3.0"
+    "minisearch": "^7.3.0",
+    "uqr": "^0.1.3"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",

@@ -18,8 +18,9 @@
     "run_worker_first": true
   },
   "vars": {
-    "APP_HOSTNAME": "notes.mclarty.me",
-    "BASE_DOMAIN": "mclarty.me"
+    "APP_NAME": "D1 Notes",
+    "APP_HOSTNAME": "notes.example.com",
+    "BASE_DOMAIN": "example.com"
   },
   "d1_databases": [
     {

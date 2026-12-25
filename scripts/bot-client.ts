@@ -2,7 +2,7 @@
  * Standalone D1 Notes bot client.
  *
  * Write (zero stored plaintext):
- *   D1_NOTES_URL=https://notes.mclarty.me D1_NOTES_TOKEN=d1n_... \
+ *   D1_NOTES_URL=https://notes.example.com D1_NOTES_TOKEN=d1n_... \
  *     npx tsx scripts/bot-client.ts write --collection paper-trail --title "Coffee" --markdown "Receipt" --tag receipt
  *
  * Read + local decrypt:

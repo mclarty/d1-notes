@@ -7,37 +7,38 @@ import {
 
 describe("public hostname and subdomain routing", () => {
   it("routes the app hostname to the private app", () => {
-    expect(parseHost("notes.mclarty.me", "notes.mclarty.me", "mclarty.me")).toEqual({ kind: "app" });
+    expect(parseHost("notes.example.com", "notes.example.com", "example.com")).toEqual({ kind: "app" });
   });
 
   it("routes collection subdomains", () => {
-    expect(parseHost("blog.mclarty.me", "notes.mclarty.me", "mclarty.me")).toEqual({
+    expect(parseHost("blog.example.com", "notes.example.com", "example.com")).toEqual({
       kind: "collection",
       slug: "blog",
     });
-    expect(parseHost("paper-trail.mclarty.me", "notes.mclarty.me", "mclarty.me")).toEqual({
+    expect(parseHost("paper-trail.example.com", "notes.example.com", "example.com")).toEqual({
       kind: "collection",
       slug: "paper-trail",
     });
   });
 
   it("does not treat reserved subdomains as collections", () => {
-    expect(parseHost("www.mclarty.me", "notes.mclarty.me", "mclarty.me")).toEqual({ kind: "unknown" });
-    expect(parseHost("notes.mclarty.me", "notes.mclarty.me", "mclarty.me").kind).toBe("app");
+    expect(parseHost("www.example.com", "notes.example.com", "example.com")).toEqual({ kind: "unknown" });
+    expect(parseHost("notes.example.com", "notes.example.com", "example.com").kind).toBe("app");
   });
 
   it("supports local collection hosts", () => {
-    expect(parseHost("blog.localhost", "notes.mclarty.me", "mclarty.me")).toEqual({
+    expect(parseHost("blog.localhost", "notes.example.com", "example.com")).toEqual({
       kind: "collection",
       slug: "blog",
     });
-    expect(parseHost("localhost", "notes.mclarty.me", "mclarty.me")).toEqual({ kind: "app" });
+    expect(parseHost("localhost", "notes.example.com", "example.com")).toEqual({ kind: "app" });
   });
 
   it("accepts public short URLs and rejects reserved app paths", () => {
     expect(isPublicShortSlug("/receipt-2026")).toBe(true);
     expect(isPublicShortSlug("/api")).toBe(false);
     expect(isPublicShortSlug("/settings")).toBe(false);
+    expect(isPublicShortSlug("/enroll")).toBe(false);
     expect(isValidCollectionSlug("blog")).toBe(true);
     expect(isValidCollectionSlug("notes")).toBe(false);
   });

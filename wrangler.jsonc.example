@@ -1,0 +1,48 @@
+{
+  // Copy this file to wrangler.local.jsonc (gitignored) and fill in your own values.
+  // npm run setup can create wrangler.local.jsonc for you.
+  // Keep bindings named DB, ATTACHMENTS, and ASSETS so the Worker code stays unchanged.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "d1-notes",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-23",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "vars": {
+    "APP_NAME": "D1 Notes",
+    "APP_HOSTNAME": "notes.example.com",
+    "BASE_DOMAIN": "example.com"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "d1-notes",
+      // Replace with the database_id printed by: npx wrangler d1 create d1-notes
+      "database_id": "00000000-0000-0000-0000-000000000001",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "ATTACHMENTS",
+      "bucket_name": "d1-notes-attachments"
+    }
+  ]
+  // Optional: attach routes after the first deploy instead of committing them here.
+  // "routes": [
+  //   { "pattern": "notes.example.com", "custom_domain": true },
+  //   { "pattern": "*.example.com/*", "zone_name": "example.com" }
+  // ]
+}

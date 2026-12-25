@@ -54,6 +54,14 @@ export async function clearMasterSecret(): Promise<void> {
   await kvSet(WRAPPED_MASTER, null);
 }
 
+export async function wrapMasterSecretForEnrollment(secretKey: Uint8Array, wrapKey: Uint8Array): Promise<AesGcmBlob> {
+  return aesGcmEncrypt(wrapKey, secretKey);
+}
+
+export async function unwrapMasterSecretFromEnrollment(blob: AesGcmBlob, wrapKey: Uint8Array): Promise<Uint8Array> {
+  return aesGcmDecrypt(wrapKey, blob);
+}
+
 export async function createCollectionKeys(masterPublic: Uint8Array) {
   const dek = generateDek();
   const collectionKeys = generateHybridKeypair();

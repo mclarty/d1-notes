@@ -1,4 +1,5 @@
 import { parseHost, isPublicShortSlug, firstPathSegment } from "../shared/routing";
+import { resolveWorkerConfig } from "../shared/config";
 import {
   handleAddPasskeyOptions,
   handleAddPasskeyVerify,
@@ -10,6 +11,7 @@ import {
   handleLogout,
   handlePutPrfWrap,
   handleRecoveryMaterial,
+  handleRenamePasskey,
   handleSession,
   handleSetupComplete,
   handleSetupRegisterOptions,
@@ -17,6 +19,15 @@ import {
   getSession,
   requireSession,
 } from "./auth";
+import {
+  handleCreateEnrollment,
+  handleEnrollComplete,
+  handleEnrollRegisterOptions,
+  handleEnrollmentStatus,
+  handleListEnrollments,
+  handleRevokeEnrollment,
+} from "./enroll";
+import { handleGetSettings, handlePatchSettings, handlePublicInstance, readInstanceSettings } from "./settings";
 import {
   handleCreateCollection,
   handleCreateNote,
@@ -74,9 +85,15 @@ async function handleShare(request: Request, env: Env): Promise<Response> {
 async function handleApi(request: Request, env: Env, pathname: string): Promise<Response> {
   const method = request.method.toUpperCase();
 
-  if (pathname === "/api/health" && method === "GET") return json({ ok: true, name: "D1 Notes" });
+  if (pathname === "/api/health" && method === "GET") {
+    const settings = await readInstanceSettings(env);
+    return json({ ok: true, name: settings.appName });
+  }
   if (pathname === "/api/setup/status" && method === "GET") return handleSetupStatus(env);
+  if (pathname === "/api/instance" && method === "GET") return handlePublicInstance(env);
   if (pathname === "/api/auth/session" && method === "GET") return handleSession(request, env);
+  const enrollStatusMatch = pathname.match(/^\/api\/enroll\/([^/]+)$/);
+  if (enrollStatusMatch && method === "GET") return handleEnrollmentStatus(env, decodeURIComponent(enrollStatusMatch[1]!));
 
   if (pathname.startsWith("/api/v1/")) {
     const token = await authenticateBot(request, env);
@@ -103,6 +120,8 @@ async function handleApi(request: Request, env: Env, pathname: string): Promise<
   if (pathname === "/api/auth/login/options" && method === "POST") return handleLoginOptions(request, env);
   if (pathname === "/api/auth/login/verify" && method === "POST") return handleLoginVerify(request, env);
   if (pathname === "/api/auth/logout" && method === "POST") return handleLogout(request, env);
+  if (pathname === "/api/enroll/register/options" && method === "POST") return handleEnrollRegisterOptions(request, env);
+  if (pathname === "/api/enroll/complete" && method === "POST") return handleEnrollComplete(request, env);
 
   const session = await requireSession(env, request);
   if (session instanceof Response) return session;
@@ -111,7 +130,16 @@ async function handleApi(request: Request, env: Env, pathname: string): Promise<
   if (pathname === "/api/auth/register/verify" && method === "POST") return handleAddPasskeyVerify(request, env);
   if (pathname === "/api/auth/passkeys" && method === "GET") return handleListPasskeys(env);
   const passkeyMatch = pathname.match(/^\/api\/auth\/passkeys\/([^/]+)$/);
+  if (passkeyMatch && method === "PATCH") return handleRenamePasskey(request, env, passkeyMatch[1]!);
   if (passkeyMatch && method === "DELETE") return handleDeletePasskey(env, passkeyMatch[1]!);
+
+  if (pathname === "/api/settings" && method === "GET") return handleGetSettings(env);
+  if (pathname === "/api/settings" && method === "PATCH") return handlePatchSettings(request, env);
+
+  if (pathname === "/api/auth/enrollments" && method === "POST") return handleCreateEnrollment(request, env);
+  if (pathname === "/api/auth/enrollments" && method === "GET") return handleListEnrollments(env);
+  const enrollmentMatch = pathname.match(/^\/api\/auth\/enrollments\/([^/]+)$/);
+  if (enrollmentMatch && method === "DELETE") return handleRevokeEnrollment(env, enrollmentMatch[1]!);
 
   if (pathname === "/api/keys/recovery" && method === "GET") return handleRecoveryMaterial(env);
   if (pathname === "/api/keys/prf" && method === "PUT") return handlePutPrfWrap(request, env);
@@ -152,7 +180,8 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const hostHeader = request.headers.get("host") || url.host;
-    const hostRoute = parseHost(hostHeader, env.APP_HOSTNAME, env.BASE_DOMAIN);
+    const config = resolveWorkerConfig(env);
+    const hostRoute = parseHost(hostHeader, config.appHostname, config.baseDomain);
 
     if (url.pathname.startsWith("/public-attachments/")) {
       return renderPublicAttachment(env, firstPathSegment(url.pathname.slice("/public-attachments".length)));

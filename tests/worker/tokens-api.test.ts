@@ -11,7 +11,7 @@ async function seedSession() {
   if (!owner) {
     await env.DB.prepare(
       `INSERT INTO owner (id, display_name, webauthn_user_id, master_public_key, recovery_wrapped_private_key, created_at)
-       VALUES ('owner', 'Nick', 'dXNlcg', 'cHVibGlj', '{}', ?)`,
+       VALUES ('owner', 'Ada', 'dXNlcg', 'cHVibGlj', '{}', ?)`,
     )
       .bind(now)
       .run();
@@ -32,11 +32,11 @@ describe("API token scoping and revocation", () => {
 
   it("creates, uses, scopes, and revokes bot tokens", async () => {
     const session = await seedSession();
-    const created = await exports.default.fetch("https://notes.mclarty.me/api/tokens", {
+    const created = await exports.default.fetch("https://notes.example.com/api/tokens", {
       method: "POST",
       headers: {
         cookie: `d1notes_session=${session}`,
-        origin: "https://notes.mclarty.me",
+        origin: "https://notes.example.com",
         "content-type": "application/json",
       },
       body: JSON.stringify({ name: "reader", scopes: ["read"] }),
@@ -49,25 +49,25 @@ describe("API token scoping and revocation", () => {
     expect(stored?.token_hash).toBe(await hashApiToken(token));
     expect(stored?.token_hash).not.toBe(token);
 
-    const read = await exports.default.fetch("https://notes.mclarty.me/api/v1/notes", {
+    const read = await exports.default.fetch("https://notes.example.com/api/v1/notes", {
       headers: { authorization: `Bearer ${token}` },
     });
     expect(read.status).toBe(200);
 
-    const write = await exports.default.fetch("https://notes.mclarty.me/api/v1/notes", {
+    const write = await exports.default.fetch("https://notes.example.com/api/v1/notes", {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify({ collection: "paper-trail", title: "Nope", markdown: "x" }),
     });
     expect(write.status).toBe(403);
 
-    const revoke = await exports.default.fetch(`https://notes.mclarty.me/api/tokens/${id}`, {
+    const revoke = await exports.default.fetch(`https://notes.example.com/api/tokens/${id}`, {
       method: "DELETE",
-      headers: { cookie: `d1notes_session=${session}`, origin: "https://notes.mclarty.me" },
+      headers: { cookie: `d1notes_session=${session}`, origin: "https://notes.example.com" },
     });
     expect(revoke.status).toBe(200);
 
-    const after = await exports.default.fetch("https://notes.mclarty.me/api/v1/collections", {
+    const after = await exports.default.fetch("https://notes.example.com/api/v1/collections", {
       headers: { authorization: `Bearer ${token}` },
     });
     expect(after.status).toBe(401);
