@@ -77,7 +77,7 @@ cd client
 xcodebuild test -scheme D1Notes -destination 'platform=iOS Simulator,name=iPhone 16' -quiet
 ```
 
-`D1NotesTests` decrypts fixtures produced by the PWA WebCrypto helpers, including collection DEK wraps, recovery-passphrase wraps, enrollment blobs, and KEM note envelopes.
+`D1NotesTests` decrypts fixtures produced by the PWA WebCrypto helpers, including collection DEK wraps, recovery-passphrase wraps, enrollment blobs, and KEM note envelopes. `D1NotesUITests` launches with `-UITesting` and checks compact iPhone drilldown: collections to the notes list, notes to the editor, and New Note from the list.
 
 ## Publishing
 
