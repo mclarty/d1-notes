@@ -8,6 +8,24 @@ final class NotesNavigationUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments = ["-UITesting"]
         app.launch()
+        revealSidebarIfNeeded()
+    }
+
+    private func revealSidebarIfNeeded() {
+        if element("collection-paper-trail").waitForExistence(timeout: 2) {
+            return
+        }
+        let showSidebar = app.buttons["Show Sidebar"]
+        if showSidebar.waitForExistence(timeout: 3) {
+            showSidebar.tap()
+        }
+    }
+
+    private func dismissSidebarOverlayIfNeeded() {
+        let hideSidebar = app.buttons["Hide Sidebar"].firstMatch
+        if hideSidebar.exists {
+            hideSidebar.tap()
+        }
     }
 
     func testTappingCollectionPushesNotesListAndNotePushesEditor() throws {
@@ -21,10 +39,12 @@ final class NotesNavigationUITests: XCTestCase {
 
         paperTrail.tap()
         XCTAssertTrue(element("notes-list").waitForExistence(timeout: 5), "Tapping a collection should show the notes list")
-        XCTAssertTrue(app.staticTexts["Coffee receipt"].waitForExistence(timeout: 5))
         if startsCompact {
             XCTAssertTrue(app.navigationBars["Paper Trail"].waitForExistence(timeout: 5))
+        } else {
+            dismissSidebarOverlayIfNeeded()
         }
+        XCTAssertTrue(app.staticTexts["Coffee receipt"].waitForExistence(timeout: 5))
 
         element("note-note-receipt").tap()
         XCTAssertTrue(element("note-editor").waitForExistence(timeout: 5), "Tapping a note should show the editor")
@@ -36,6 +56,8 @@ final class NotesNavigationUITests: XCTestCase {
             XCTAssertTrue(element("notes-list").waitForExistence(timeout: 5), "Back from the editor should return to the notes list")
             app.buttons["BackButton"].tap()
             XCTAssertTrue(element("collection-paper-trail").waitForExistence(timeout: 5), "Back from the notes list should return to collections")
+        } else {
+            XCTAssertTrue(element("notes-list").exists, "iPad should keep the notes list visible beside the editor")
         }
     }
 
@@ -48,24 +70,32 @@ final class NotesNavigationUITests: XCTestCase {
         XCTAssertTrue(element("notes-list").waitForExistence(timeout: 5), "Tapping All notes should show the notes list")
         if startsCompact {
             XCTAssertTrue(app.navigationBars["All notes"].waitForExistence(timeout: 5))
+        } else {
+            dismissSidebarOverlayIfNeeded()
         }
         XCTAssertTrue(app.staticTexts["Coffee receipt"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Standup notes"].waitForExistence(timeout: 5))
 
         if startsCompact {
             app.buttons["BackButton"].tap()
-            XCTAssertTrue(element("tag-receipt").waitForExistence(timeout: 5))
-            element("tag-receipt").tap()
-            XCTAssertTrue(element("notes-list").waitForExistence(timeout: 5), "Tapping a tag should push the notes list")
-            XCTAssertTrue(app.staticTexts["Coffee receipt"].waitForExistence(timeout: 5))
-            XCTAssertFalse(app.staticTexts["Standup notes"].exists)
+        } else {
+            revealSidebarIfNeeded()
         }
+        XCTAssertTrue(element("tag-receipt").waitForExistence(timeout: 5))
+        element("tag-receipt").tap()
+        if !startsCompact {
+            dismissSidebarOverlayIfNeeded()
+        }
+        XCTAssertTrue(element("notes-list").waitForExistence(timeout: 5), "Tapping a tag should show the notes list")
+        XCTAssertTrue(app.staticTexts["Coffee receipt"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Standup notes"].exists)
     }
 
     func testCreatingNoteFromNotesListOpensEditor() throws {
         let paperTrail = element("collection-paper-trail")
         XCTAssertTrue(paperTrail.waitForExistence(timeout: 5))
         paperTrail.tap()
+        dismissSidebarOverlayIfNeeded()
 
         XCTAssertTrue(element("notes-list").waitForExistence(timeout: 5))
         let newNote = app.buttons["new-note"].firstMatch
