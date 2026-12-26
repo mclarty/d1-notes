@@ -54,6 +54,14 @@ struct SetupWizardView: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Create your vault")
             .navigationBarTitleDisplayMode(.large)
+            .safeAreaInset(edge: .bottom) {
+                Text("Step \(step) of 3")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(.bar)
+            }
             .toolbar {
                 if step > 1 {
                     ToolbarItem(placement: .cancellationAction) {

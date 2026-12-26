@@ -37,6 +37,11 @@
 		F223B33E0306E3A40ED23190 /* pwa-crypto.json in Resources */ = {isa = PBXBuildFile; fileRef = D3DA3FA4F99FE79868B1C700 /* pwa-crypto.json */; };
 		FA8F94A3953742AF9A9E0900 /* NotesNavigationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FE490DBB1C8D639DE97DE41 /* NotesNavigationUITests.swift */; };
 		FC0D2CE114B6D0B6990713B7 /* pwa-crypto.json in Sources */ = {isa = PBXBuildFile; fileRef = D3DA3FA4F99FE79868B1C700 /* pwa-crypto.json */; };
+		B22C33D44E55F607182930A1 /* SettingsCollectionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B22C33D44E55F60718293 /* SettingsCollectionsView.swift */; };
+		D44E55F607182930A1B22C33 /* SettingsPasskeysView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33D44E55F607182930A1B22 /* SettingsPasskeysView.swift */; };
+		F607182930A1B22C33D44E55 /* SettingsTokensView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E55F607182930A1B22C33D44 /* SettingsTokensView.swift */; };
+		2930A1B22C33D44E55F60718 /* TokenRowStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 182930A1B22C33D44E55F607 /* TokenRowStateTests.swift */; };
+		0A1B22C33D44E55F60718293 /* SettingsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30A1B22C33D44E55F6071829 /* SettingsUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -67,6 +72,11 @@
 		D4E5F60718293A4B5C6D7E8F /* LiveMarkdownEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveMarkdownEditor.swift; sourceTree = "<group>"; };
 		F60718293A4B5C6D7E8F9012 /* MarkdownHighlighterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownHighlighterTests.swift; sourceTree = "<group>"; };
 		18293A4B5C6D7E8F90123456 /* LiveMarkdownEditorUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveMarkdownEditorUITests.swift; sourceTree = "<group>"; };
+		A11B22C33D44E55F60718293 /* SettingsCollectionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsCollectionsView.swift; sourceTree = "<group>"; };
+		C33D44E55F607182930A1B22 /* SettingsPasskeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPasskeysView.swift; sourceTree = "<group>"; };
+		E55F607182930A1B22C33D44 /* SettingsTokensView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTokensView.swift; sourceTree = "<group>"; };
+		182930A1B22C33D44E55F607 /* TokenRowStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenRowStateTests.swift; sourceTree = "<group>"; };
+		30A1B22C33D44E55F6071829 /* SettingsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsUITests.swift; sourceTree = "<group>"; };
 		30C172DDA96CB8A52E2274E9 /* LICENSE.MLKEMNativeSwift */ = {isa = PBXFileReference; path = LICENSE.MLKEMNativeSwift; sourceTree = "<group>"; };
 		357B41787521DE6F6E44F5A6 /* Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Formatting.swift; sourceTree = "<group>"; };
 		39780A95D6BDB52AB4B1AD17 /* D1Notes.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = D1Notes.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -124,6 +134,7 @@
 			children = (
 				68F68240B9A5ADCB68CCF313 /* CryptoInteropTests.swift */,
 				F60718293A4B5C6D7E8F9012 /* MarkdownHighlighterTests.swift */,
+				182930A1B22C33D44E55F607 /* TokenRowStateTests.swift */,
 				CC271D52DC051726CD48F94F /* Fixtures */,
 			);
 			path = D1NotesTests;
@@ -174,6 +185,7 @@
 			children = (
 				1FE490DBB1C8D639DE97DE41 /* NotesNavigationUITests.swift */,
 				18293A4B5C6D7E8F90123456 /* LiveMarkdownEditorUITests.swift */,
+				30A1B22C33D44E55F6071829 /* SettingsUITests.swift */,
 			);
 			path = D1NotesUITests;
 			sourceTree = "<group>";
@@ -202,6 +214,9 @@
 				9F1EB2FDD80278AB7812CA07 /* NotesSplitView.swift */,
 				DA999DCD21FFA07D21819B7F /* RootView.swift */,
 				65F8AEDF77BFC47D05AF7B0C /* SettingsView.swift */,
+				A11B22C33D44E55F60718293 /* SettingsCollectionsView.swift */,
+				C33D44E55F607182930A1B22 /* SettingsPasskeysView.swift */,
+				E55F607182930A1B22C33D44 /* SettingsTokensView.swift */,
 				5DF8475D95852FCAE9ADC921 /* SetupWizardView.swift */,
 			);
 			path = Views;
@@ -385,6 +400,9 @@
 				2E70D52B68E4F77D1B95F7F7 /* PureSwiftMLKEM768.swift in Sources */,
 				8966BB119C02333A71DEFDDE /* RootView.swift in Sources */,
 				EB7A43B65FB01F558C0FA1B0 /* SettingsView.swift in Sources */,
+				B22C33D44E55F607182930A1 /* SettingsCollectionsView.swift in Sources */,
+				D44E55F607182930A1B22C33 /* SettingsPasskeysView.swift in Sources */,
+				F607182930A1B22C33D44E55 /* SettingsTokensView.swift in Sources */,
 				DCFBAFDA82C91E8855E7DFF1 /* SetupWizardView.swift in Sources */,
 				A9D5A92C0DBEA37B768F4B32 /* UITesting.swift in Sources */,
 			);
@@ -396,6 +414,7 @@
 			files = (
 				53B8477781AB220B94261AA7 /* CryptoInteropTests.swift in Sources */,
 				E5F60718293A4B5C6D7E8F90 /* MarkdownHighlighterTests.swift in Sources */,
+				2930A1B22C33D44E55F60718 /* TokenRowStateTests.swift in Sources */,
 				FC0D2CE114B6D0B6990713B7 /* pwa-crypto.json in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -406,6 +425,7 @@
 			files = (
 				FA8F94A3953742AF9A9E0900 /* NotesNavigationUITests.swift in Sources */,
 				0718293A4B5C6D7E8F901234 /* LiveMarkdownEditorUITests.swift in Sources */,
+				0A1B22C33D44E55F60718293 /* SettingsUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -450,7 +470,7 @@
 				CODE_SIGN_ENTITLEMENTS = D1Notes/D1Notes.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = D1Notes/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "D1 Notes";
@@ -591,7 +611,7 @@
 				CODE_SIGN_ENTITLEMENTS = D1Notes/D1Notes.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = D1Notes/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "D1 Notes";

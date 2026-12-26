@@ -129,12 +129,13 @@ struct LoginView: View {
                         model.applyServerURL()
                         Task { await model.login() }
                     } label: {
-                        Text("Sign in with Passkey")
+                        Label("Sign in with Passkey", systemImage: "person.badge.key.fill")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                    .accessibilityIdentifier("sign-in-passkey")
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Enroll this device")
