@@ -47,7 +47,6 @@ final class AppModel {
     var draftSlug = ""
     var draftCollectionId = ""
     var tagInput = ""
-    var editorModePreview = false
 
     var enrollToken: String?
     var enrollWrapKey: String?
@@ -299,6 +298,10 @@ final class AppModel {
 
     func persistDraft() async {
         guard selectedNoteId != nil else { return }
+        if UITesting.isEnabled {
+            persistUITestDraft()
+            return
+        }
         guard let dek = collectionDeks[draftCollectionId] else {
             status = "Collection key unavailable."
             return
@@ -346,6 +349,28 @@ final class AppModel {
             saveState = .unsaved
             status = error.localizedDescription
         }
+    }
+
+    private func persistUITestDraft() {
+        saveState = .saving
+        let title = draftTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled" : draftTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = selectedNoteId == "new" ? "note-\(UUID().uuidString)" : (selectedNoteId ?? "note-new")
+        let now = Date().timeIntervalSince1970 * 1000
+        let existing = decrypted[id]
+        decrypted[id] = DecryptedNote(
+            id: id,
+            collectionId: draftCollectionId,
+            title: title,
+            markdown: draftMarkdown,
+            tags: draftTags,
+            shortSlug: draftSlug.isEmpty ? nil : draftSlug,
+            isPublic: existing?.isPublic ?? false,
+            createdAt: existing?.createdAt ?? now,
+            updatedAt: now
+        )
+        selectedNoteId = id
+        saveState = .saved
+        status = ""
     }
 
     func deleteSelectedNote() async {

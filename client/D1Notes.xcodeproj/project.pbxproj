@@ -25,6 +25,10 @@
 		A18635AE8B4B3381A5B0F5D0 /* NotesSplitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F1EB2FDD80278AB7812CA07 /* NotesSplitView.swift */; };
 		A5835A16A2BC3492A6695F91 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 459145A5DF856DB63AFC6330 /* Models.swift */; };
 		A9D5A92C0DBEA37B768F4B32 /* UITesting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E04DF312A508BF9865C85A9 /* UITesting.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* MarkdownHighlighter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* MarkdownHighlighter.swift */; };
+		C3D4E5F60718293A4B5C6D7E /* LiveMarkdownEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F60718293A4B5C6D7E8F /* LiveMarkdownEditor.swift */; };
+		E5F60718293A4B5C6D7E8F90 /* MarkdownHighlighterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F60718293A4B5C6D7E8F9012 /* MarkdownHighlighterTests.swift */; };
+		0718293A4B5C6D7E8F901234 /* LiveMarkdownEditorUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18293A4B5C6D7E8F90123456 /* LiveMarkdownEditorUITests.swift */; };
 		B9BB9FF74921B44EFE0D6306 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA06752C6B3DE06BD90BACDE /* APIClient.swift */; };
 		C8E05DC778367C00A7420E54 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1502FB3AFDF345A95F6DFC22 /* KeychainStore.swift */; };
 		DCFBAFDA82C91E8855E7DFF1 /* SetupWizardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DF8475D95852FCAE9ADC921 /* SetupWizardView.swift */; };
@@ -59,6 +63,10 @@
 		1FE490DBB1C8D639DE97DE41 /* NotesNavigationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesNavigationUITests.swift; sourceTree = "<group>"; };
 		2A4763E8663DCCCB9A085434 /* HybridCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HybridCrypto.swift; sourceTree = "<group>"; };
 		2E04DF312A508BF9865C85A9 /* UITesting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITesting.swift; sourceTree = "<group>"; };
+		B2C3D4E5F60718293A4B5C6D /* MarkdownHighlighter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownHighlighter.swift; sourceTree = "<group>"; };
+		D4E5F60718293A4B5C6D7E8F /* LiveMarkdownEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveMarkdownEditor.swift; sourceTree = "<group>"; };
+		F60718293A4B5C6D7E8F9012 /* MarkdownHighlighterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownHighlighterTests.swift; sourceTree = "<group>"; };
+		18293A4B5C6D7E8F90123456 /* LiveMarkdownEditorUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveMarkdownEditorUITests.swift; sourceTree = "<group>"; };
 		30C172DDA96CB8A52E2274E9 /* LICENSE.MLKEMNativeSwift */ = {isa = PBXFileReference; path = LICENSE.MLKEMNativeSwift; sourceTree = "<group>"; };
 		357B41787521DE6F6E44F5A6 /* Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Formatting.swift; sourceTree = "<group>"; };
 		39780A95D6BDB52AB4B1AD17 /* D1Notes.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = D1Notes.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -115,6 +123,7 @@
 			isa = PBXGroup;
 			children = (
 				68F68240B9A5ADCB68CCF313 /* CryptoInteropTests.swift */,
+				F60718293A4B5C6D7E8F9012 /* MarkdownHighlighterTests.swift */,
 				CC271D52DC051726CD48F94F /* Fixtures */,
 			);
 			path = D1NotesTests;
@@ -164,6 +173,7 @@
 			isa = PBXGroup;
 			children = (
 				1FE490DBB1C8D639DE97DE41 /* NotesNavigationUITests.swift */,
+				18293A4B5C6D7E8F90123456 /* LiveMarkdownEditorUITests.swift */,
 			);
 			path = D1NotesUITests;
 			sourceTree = "<group>";
@@ -187,6 +197,7 @@
 		898759C8A59F2B6D94ECE007 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				D4E5F60718293A4B5C6D7E8F /* LiveMarkdownEditor.swift */,
 				B474DDFCE1A0A5FC01E4EC6A /* NoteEditorView.swift */,
 				9F1EB2FDD80278AB7812CA07 /* NotesSplitView.swift */,
 				DA999DCD21FFA07D21819B7F /* RootView.swift */,
@@ -219,6 +230,7 @@
 			isa = PBXGroup;
 			children = (
 				357B41787521DE6F6E44F5A6 /* Formatting.swift */,
+				B2C3D4E5F60718293A4B5C6D /* MarkdownHighlighter.swift */,
 				2E04DF312A508BF9865C85A9 /* UITesting.swift */,
 			);
 			path = Support;
@@ -359,6 +371,8 @@
 				4E62F7CE7647F2F832234E55 /* Bytes.swift in Sources */,
 				12F9A7F79A1D2212D66F9D11 /* D1NotesApp.swift in Sources */,
 				3B3FD4A872D6682BFDFA38E8 /* Formatting.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* MarkdownHighlighter.swift in Sources */,
+				C3D4E5F60718293A4B5C6D7E /* LiveMarkdownEditor.swift in Sources */,
 				87CF613C6B0C919C92EA8A7C /* HybridCrypto.swift in Sources */,
 				C8E05DC778367C00A7420E54 /* KeychainStore.swift in Sources */,
 				32799044E628F5C9ED3E1CCC /* MLKEM768.swift in Sources */,
@@ -381,6 +395,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				53B8477781AB220B94261AA7 /* CryptoInteropTests.swift in Sources */,
+				E5F60718293A4B5C6D7E8F90 /* MarkdownHighlighterTests.swift in Sources */,
 				FC0D2CE114B6D0B6990713B7 /* pwa-crypto.json in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -390,6 +405,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				FA8F94A3953742AF9A9E0900 /* NotesNavigationUITests.swift in Sources */,
+				0718293A4B5C6D7E8F901234 /* LiveMarkdownEditorUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -434,7 +450,7 @@
 				CODE_SIGN_ENTITLEMENTS = D1Notes/D1Notes.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = D1Notes/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "D1 Notes";
@@ -575,7 +591,7 @@
 				CODE_SIGN_ENTITLEMENTS = D1Notes/D1Notes.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = D1Notes/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "D1 Notes";

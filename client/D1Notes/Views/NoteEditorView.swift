@@ -51,19 +51,15 @@ struct NoteEditorView: View {
                             .onSubmit { commitTag() }
                     }
                     Section {
-                        Picker("Mode", selection: $model.editorModePreview) {
-                            Text("Edit").tag(false)
-                            Text("Preview").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        if model.editorModePreview {
-                            MarkdownPreview(markdown: model.draftMarkdown)
-                        } else {
-                            TextEditor(text: $model.draftMarkdown)
-                                .font(.body.monospaced())
-                                .frame(minHeight: 280)
-                                .onChange(of: model.draftMarkdown) { _, _ in model.markDirty() }
-                        }
+                        LiveMarkdownEditor(
+                            markdown: $model.draftMarkdown,
+                            onChange: { model.markDirty() },
+                            onOpenURL: { url in
+                                openEditorURL(url)
+                            }
+                        )
+                        .frame(minHeight: 280)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                     if let selected = model.selectedNoteId, selected != "new", let note = model.decrypted[selected] {
                         Section {
@@ -167,16 +163,24 @@ struct NoteEditorView: View {
         controller.printFormatter = formatter
         controller.present(animated: true)
     }
-}
 
-struct MarkdownPreview: View {
-    let markdown: String
-    var body: some View {
-        if let attributed = try? AttributedString(markdown: markdown, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) {
-            Text(attributed)
-        } else {
-            Text(markdown)
+    private func openEditorURL(_ url: URL) {
+        if let id = attachmentID(from: url) {
+            Task {
+                if let file = try? await model.downloadAttachment(id: id) {
+                    previewAttachment = PreviewFile(data: file.data, filename: file.filename, contentType: file.contentType)
+                }
+            }
+            return
         }
+        UIApplication.shared.open(url)
+    }
+
+    private func attachmentID(from url: URL) -> String? {
+        let path = url.path.isEmpty ? url.absoluteString : url.path
+        guard let range = path.range(of: "/api/attachments/") else { return nil }
+        let id = String(path[range.upperBound...]).split(separator: "/").first.map(String.init) ?? ""
+        return id.isEmpty ? nil : id
     }
 }
 
