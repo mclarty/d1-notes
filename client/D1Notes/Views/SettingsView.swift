@@ -1,47 +1,52 @@
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var newCollection = ""
-    @State private var tokenName = ""
-    @State private var tokenRead = true
-    @State private var tokenWrite = false
-    @State private var tokenOutput = ""
-    @State private var tokens: [TokenRecord] = []
-    @State private var passkeys: [PasskeyRecord] = []
-    @State private var passkeyName = "This device"
-    @State private var inviteLink = ""
-    @State private var inviteToken = ""
-    @State private var inviteId = ""
+    @State private var confirmSignOut = false
+    @State private var savingInstance = false
 
     var body: some View {
         @Bindable var model = model
         NavigationStack {
-            Form {
-                Section("Server") {
-                    ServerURLField()
-                    LabeledContent("Signed in as", value: model.displayName ?? model.settings.displayName ?? "Owner")
-                    Button("Log out", role: .destructive) {
-                        Task { await model.logout(); dismiss() }
+            List {
+                Section {
+                    LabeledContent("Server") {
+                        ServerURLField()
+                            .multilineTextAlignment(.trailing)
                     }
+                    LabeledContent("Signed in as", value: model.displayName ?? model.settings.displayName ?? "Owner")
+                } header: {
+                    Text("Account")
                 }
-                Section("Instance") {
+
+                Section {
                     TextField("Instance title", text: $model.settings.appName)
                     TextField("Display name", text: Binding(
                         get: { model.settings.displayName ?? "" },
                         set: { model.settings.displayName = $0 }
                     ))
                     Toggle("Allow public notes", isOn: $model.settings.publicNotesEnabled)
-                    Button("Save instance settings") {
+                    Button {
                         Task { await saveSettings() }
+                    } label: {
+                        if savingInstance {
+                            ProgressView()
+                        } else {
+                            Text("Save Instance Settings")
+                        }
                     }
+                    .disabled(savingInstance)
+                } header: {
+                    Text("Instance")
+                } footer: {
+                    Text("These values are stored on your D1 Notes server and shared with the web app.")
                 }
+
                 Section("Display") {
-                    Picker("Date format", selection: $model.dateFormat) {
+                    Picker("Date Format", selection: $model.dateFormat) {
                         Text("YYYY-MM-DD").tag(DateFormatPreference.iso)
-                        Text("Locale short date").tag(DateFormatPreference.locale)
+                        Text("Locale Short Date").tag(DateFormatPreference.locale)
                     }
                     .onChange(of: model.dateFormat) { _, value in
                         UserDefaults.standard.set(value.rawValue, forKey: "dateFormat")
@@ -55,185 +60,172 @@ struct SettingsView: View {
                         UserDefaults.standard.set(value.rawValue, forKey: "theme")
                     }
                 }
-                Section("Collections") {
-                    ForEach($model.collections) { $collection in
-                        VStack(alignment: .leading) {
-                            TextField("Name", text: $collection.name)
-                            TextField("Slug", text: $collection.slug)
-                            TextField("Description", text: $collection.description)
-                            Toggle("Public subdomain", isOn: $collection.publicEnabled)
-                            Button("Save") {
-                                Task { try? await model.updateCollection(collection) }
-                            }
+
+                Section {
+                    ForEach(model.collections) { collection in
+                        NavigationLink {
+                            EditCollectionView(collectionId: collection.id)
+                        } label: {
+                            CollectionSettingsRow(collection: collection)
                         }
+                        .accessibilityIdentifier("settings-collection-\(collection.id)")
                     }
-                    TextField("New collection", text: $newCollection)
-                    Button("Add collection") {
-                        Task {
-                            try? await model.createCollection(name: newCollection)
-                            newCollection = ""
-                        }
+                    NavigationLink {
+                        NewCollectionView()
+                    } label: {
+                        Label("New Collection", systemImage: "plus.circle.fill")
                     }
+                    .accessibilityIdentifier("settings-new-collection")
+                } header: {
+                    Text("Collections")
+                } footer: {
+                    Text("Open a collection to edit its name, slug, description, and public subdomain.")
                 }
-                Section("Devices / Passkeys") {
-                    Text("Add a phone by scanning a QR code, or send the enrollment link to another device. The encryption key travels only in the URL fragment.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    TextField("Device label", text: $passkeyName)
-                    Button("Add a passkey on this device") {
-                        Task { await addPasskey() }
+
+                Section {
+                    NavigationLink {
+                        PasskeysSettingsView()
+                    } label: {
+                        Label("Passkeys", systemImage: "person.badge.key.fill")
                     }
-                    Button("Create enrollment invite") {
-                        Task { await createInvite() }
+                    .accessibilityIdentifier("settings-passkeys")
+                    NavigationLink {
+                        APITokensSettingsView()
+                    } label: {
+                        Label("API Tokens", systemImage: "key.fill")
                     }
-                    if !inviteLink.isEmpty {
-                        if let image = qrImage(inviteLink) {
-                            Image(uiImage: image)
-                                .interpolation(.none)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(maxWidth: 220)
-                                .accessibilityLabel("Enrollment QR code")
-                        }
-                        Text(inviteLink).font(.footnote).textSelection(.enabled)
-                        Text("Manual code: \(inviteToken)").font(.footnote).textSelection(.enabled)
-                        Button("Copy link") { UIPasteboard.general.string = inviteLink }
-                        Button("Revoke invite", role: .destructive) {
-                            Task {
-                                try? await model.api.sendEmpty("/api/auth/enrollments/\(inviteId)", method: "DELETE")
-                                inviteLink = ""
-                            }
-                        }
-                    }
-                    ForEach(passkeys) { passkey in
-                        HStack {
-                            Text(passkey.name ?? "Passkey")
-                            Spacer()
-                            Button("Rename") { Task { await rename(passkey) } }
-                            Button("Delete", role: .destructive) { Task { await delete(passkey) } }
-                                .disabled(passkeys.count <= 1)
-                        }
-                    }
+                    .accessibilityIdentifier("settings-api-tokens")
+                } header: {
+                    Text("Security")
+                } footer: {
+                    Text("Passkeys unlock this vault. API tokens let bots read or write notes within the scopes you grant.")
                 }
-                Section("API tokens") {
-                    TextField("Token name", text: $tokenName)
-                    Toggle("read", isOn: $tokenRead)
-                    Toggle("write", isOn: $tokenWrite)
-                    Button("Create token") { Task { await createToken() } }
-                    if !tokenOutput.isEmpty {
-                        Text(tokenOutput).font(.footnote).textSelection(.enabled)
-                    }
-                    ForEach(tokens) { token in
-                        HStack {
-                            Text("\(token.name) · \(token.scopes.joined(separator: "+"))")
-                            Spacer()
-                            if token.revokedAt == nil {
-                                Button("Revoke") {
-                                    Task {
-                                        try? await model.api.sendEmpty("/api/tokens/\(token.id)", method: "DELETE")
-                                        await refreshLists()
-                                    }
-                                }
-                            }
-                        }
-                    }
+
+                Section {
+                    LabeledContent("Encryption", value: model.unlocked ? "Unlocked on this device" : "Locked")
+                    LabeledContent("Notes", value: "\(model.decrypted.count)")
+                } header: {
+                    Text("Vault")
+                } footer: {
+                    Text("Note bodies stay encrypted in D1. Search runs locally after this device decrypts them.")
                 }
+
+                Section {
+                    Button("Sign Out", role: .destructive) {
+                        confirmSignOut = true
+                    }
+                    .accessibilityIdentifier("settings-sign-out")
+                }
+
+                Section("About") {
+                    LabeledContent("Version", value: appVersion)
+                    LabeledContent("Build", value: appBuild)
+                }
+
                 if !model.status.isEmpty {
-                    Text(model.status).foregroundStyle(.red)
+                    Section {
+                        Text(model.status)
+                            .foregroundStyle(.red)
+                            .font(.footnote)
+                    }
                 }
             }
-            .scrollDismissesKeyboard(.interactively)
+            .listStyle(.insetGrouped)
             .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
+            .accessibilityIdentifier("settings-root")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
+                        .fontWeight(.semibold)
                 }
             }
-            .task { await refreshLists() }
+            .confirmationDialog("Sign out of D1 Notes?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+                Button("Sign Out", role: .destructive) {
+                    Task { await model.logout(); dismiss() }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("You will need a passkey to sign back in. Encrypted notes stay on the server.")
+            }
+            .task { await model.refreshSecurityLists() }
         }
     }
 
+    private var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
+    }
+
+    private var appBuild: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "6"
+    }
+
     private func saveSettings() async {
+        savingInstance = true
+        defer { savingInstance = false }
+        if UITesting.isEnabled {
+            model.status = ""
+            return
+        }
         do {
             struct Saved: Decodable { var settings: InstanceSettings }
             let saved: Saved = try await model.api.sendJSON("/api/settings", method: "PATCH", body: model.settings)
             model.settings = saved.settings
+            model.status = ""
         } catch {
             model.status = error.localizedDescription
         }
     }
+}
 
-    private func refreshLists() async {
-        struct Tokens: Decodable { var tokens: [TokenRecord] }
-        struct Passkeys: Decodable { var passkeys: [PasskeyRecord] }
-        tokens = (try? await model.api.get("/api/tokens") as Tokens)?.tokens ?? []
-        passkeys = (try? await model.api.get("/api/auth/passkeys") as Passkeys)?.passkeys ?? []
-    }
+struct CollectionSettingsRow: View {
+    let collection: CollectionRecord
 
-    private func addPasskey() async {
-        do {
-            struct OptionsResponse: Decodable { var challengeId: String; var options: WebAuthnOptions }
-            let options: OptionsResponse = try await model.api.send("/api/auth/register/options", method: "POST", body: Data("{}".utf8))
-            let attestation = try await model.passkeys.register(options: options.options)
-            let body: [String: Any] = ["challengeId": options.challengeId, "attestation": attestation, "name": passkeyName]
-            struct Ok: Decodable { var ok: Bool }
-            let _: Ok = try await model.api.send("/api/auth/register/verify", method: "POST", body: try JSONSerialization.data(withJSONObject: body))
-            await refreshLists()
-        } catch {
-            model.status = error.localizedDescription
-        }
-    }
-
-    private func createInvite() async {
-        do {
-            let invite = try await model.createEnrollmentInvite()
-            inviteLink = invite.link
-            inviteToken = invite.token
-            inviteId = invite.id
-        } catch {
-            model.status = error.localizedDescription
-        }
-    }
-
-    private func rename(_ passkey: PasskeyRecord) async {
-        try? await model.api.sendEmpty(
-            "/api/auth/passkeys/\(passkey.id)",
-            method: "PATCH",
-            json: #"{"name":"\#(passkey.name ?? "Passkey")"}"#
-        )
-        await refreshLists()
-    }
-
-    private func delete(_ passkey: PasskeyRecord) async {
-        try? await model.api.sendEmpty("/api/auth/passkeys/\(passkey.id)", method: "DELETE")
-        await refreshLists()
-    }
-
-    private func createToken() async {
-        var scopes: [String] = []
-        if tokenRead { scopes.append("read") }
-        if tokenWrite { scopes.append("write") }
-        do {
-            struct Created: Decodable { var token: String }
-            let created: Created = try await model.api.send(
-                "/api/tokens",
-                method: "POST",
-                body: try JSONSerialization.data(withJSONObject: ["name": tokenName, "scopes": scopes])
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: collection.publicEnabled ? "globe" : "folder.fill")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(collection.publicEnabled ? Color.accentColor : Color.secondary)
+                .frame(width: 28, height: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(collection.name)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            StatusCapsule(
+                title: collection.publicEnabled ? "Public" : "Private",
+                tint: collection.publicEnabled ? .accentColor : .secondary
             )
-            tokenOutput = "Copy this token now. It will not be shown again:\n\(created.token)"
-            await refreshLists()
-        } catch {
-            model.status = error.localizedDescription
         }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 
-    private func qrImage(_ string: String) -> UIImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(string.utf8)
-        guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)) else { return nil }
-        let context = CIContext()
-        guard let cg = context.createCGImage(output, from: output.extent) else { return nil }
-        return UIImage(cgImage: cg)
+    private var subtitle: String {
+        if collection.publicEnabled {
+            return collection.slug.isEmpty ? collection.description : "\(collection.slug) · Public subdomain"
+        }
+        if !collection.description.isEmpty { return collection.description }
+        return collection.slug
+    }
+}
+
+struct StatusCapsule: View {
+    let title: String
+    var tint: Color = .secondary
+
+    var body: some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .foregroundStyle(tint)
+            .background(tint.opacity(0.14), in: Capsule())
     }
 }

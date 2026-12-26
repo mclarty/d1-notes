@@ -112,7 +112,7 @@ struct SidebarView: View {
                         model.listPage = 1
                         onSelectCollection?()
                     } label: {
-                        sidebarLabel(collection.name, systemImage: "folder", selected: model.selectedCollectionId == collection.id)
+                        collectionSidebarLabel(collection, selected: model.selectedCollectionId == collection.id)
                     }
                     .foregroundStyle(model.selectedCollectionId == collection.id ? Color.accentColor : Color.primary)
                     .accessibilityIdentifier("collection-\(collection.id)")
@@ -120,7 +120,8 @@ struct SidebarView: View {
             }
             Section("Tags") {
                 if model.allTags.isEmpty {
-                    Text("No tags yet.").foregroundStyle(.secondary)
+                    Label("No tags yet", systemImage: "tag")
+                        .foregroundStyle(.secondary)
                 }
                 ForEach(model.allTags, id: \.self) { tag in
                     Button {
@@ -151,8 +152,43 @@ struct SidebarView: View {
             }
             ToolbarItem(placement: .automatic) {
                 Button("Settings", systemImage: "gearshape") { model.showingSettings = true }
+                    .accessibilityIdentifier("settings-button")
             }
         }
+    }
+
+    @ViewBuilder
+    private func collectionSidebarLabel(_ collection: CollectionRecord, selected: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: collection.publicEnabled ? "globe" : "folder.fill")
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(collection.name)
+                    .font(.body)
+                Text(collection.description.isEmpty ? collection.slug : collection.description)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if collection.publicEnabled {
+                Text("Public")
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(.quaternary, in: Capsule())
+            }
+            if showsDisclosure {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -200,21 +236,38 @@ struct NoteListView: View {
                 }
                 .accessibilityIdentifier("new-note")
             }
-            ToolbarItemGroup(placement: .bottomBar) {
-                Button("Prev") { model.listPage = max(1, model.listPage - 1) }
-                    .disabled(model.listPage <= 1)
-                Spacer()
-                Text("Page \(model.listPage)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Next") { model.listPage += 1 }
-                    .disabled(model.listPage * notesPageSize >= model.visibleNotes.count)
+            if pageCount > 1 {
+                ToolbarItemGroup(placement: .bottomBar) {
+                    Button("Previous", systemImage: "chevron.left") { model.listPage = max(1, model.listPage - 1) }
+                        .disabled(model.listPage <= 1)
+                        .labelStyle(.iconOnly)
+                    Spacer()
+                    Text("Page \(model.listPage) of \(pageCount)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Next", systemImage: "chevron.right") { model.listPage += 1 }
+                        .disabled(model.listPage >= pageCount)
+                        .labelStyle(.iconOnly)
+                }
             }
         }
         .overlay {
             if model.visibleNotes.isEmpty {
-                ContentUnavailableView("No notes yet", systemImage: "note.text", description: Text("Create a note to start writing."))
+                ContentUnavailableView {
+                    Label(emptyTitle, systemImage: "note.text")
+                } description: {
+                    Text(emptyDescription)
+                } actions: {
+                    Button("New Note") {
+                        if let onCreateNote {
+                            onCreateNote()
+                        } else {
+                            model.startNewNote()
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
             }
         }
     }
@@ -264,6 +317,26 @@ struct NoteListView: View {
     private var listTitle: String {
         if model.selectedCollectionId == "all" { return "All notes" }
         return model.collections.first(where: { $0.id == model.selectedCollectionId })?.name ?? "Notes"
+    }
+
+    private var pageCount: Int {
+        max(1, Int(ceil(Double(model.visibleNotes.count) / Double(notesPageSize))))
+    }
+
+    private var emptyTitle: String {
+        if !model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "No matching notes" }
+        if model.selectedTag != nil { return "No notes with this tag" }
+        return "No notes yet"
+    }
+
+    private var emptyDescription: String {
+        if !model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Try a different search, or create a new note."
+        }
+        if model.selectedTag != nil {
+            return "Clear the tag filter or create a note with this tag."
+        }
+        return "Create a note to start writing."
     }
 }
 

@@ -27,6 +27,8 @@ final class AppModel {
     )
     var collections: [CollectionRecord] = []
     var notes: [NoteRecord] = []
+    var apiTokens: [TokenRecord] = []
+    var passkeyRecords: [PasskeyRecord] = []
     var decrypted: [String: DecryptedNote] = [:]
     var collectionDeks: [String: Data] = [:]
     var collectionSecrets: [String: Data] = [:]
@@ -104,8 +106,48 @@ final class AppModel {
                 publicKey: "",
                 wrappedPrivateKey: dummyBlob
             ),
+            CollectionRecord(
+                id: "blog",
+                name: "Blog",
+                slug: "blog",
+                description: "Public writing.",
+                publicEnabled: true,
+                wrappedDek: dummyWrap,
+                publicKey: "",
+                wrappedPrivateKey: dummyBlob
+            ),
         ]
         let now = Date().timeIntervalSince1970 * 1000
+        apiTokens = [
+            TokenRecord(
+                id: "token-cia",
+                name: "Grok CIA Bookkeeper",
+                scopes: ["read", "write"],
+                collectionIds: ["work"],
+                createdAt: now - 86_400_000,
+                lastUsedAt: now - 3_600_000
+            ),
+            TokenRecord(
+                id: "token-paper-trail",
+                name: "Grok Paper Trail",
+                scopes: ["read", "write"],
+                collectionIds: ["paper-trail"],
+                createdAt: now - 172_800_000,
+                lastUsedAt: now - 7_200_000,
+                revokedAt: now - 1_800_000
+            ),
+            TokenRecord(
+                id: "token-reader",
+                name: "Notes reader",
+                scopes: ["read"],
+                collectionIds: nil,
+                createdAt: now - 43_200_000
+            ),
+        ]
+        passkeyRecords = [
+            PasskeyRecord(id: "passkey-iphone", name: "Nick's iPhone", created_at: now - 604_800_000, last_used_at: now - 120_000),
+            PasskeyRecord(id: "passkey-ipad", name: "iPad", created_at: now - 259_200_000, last_used_at: now - 86_400_000),
+        ]
         decrypted = [
             "note-receipt": DecryptedNote(
                 id: "note-receipt",
@@ -375,6 +417,11 @@ final class AppModel {
 
     func deleteSelectedNote() async {
         guard let id = selectedNoteId, id != "new" else { return }
+        if UITesting.isEnabled {
+            decrypted.removeValue(forKey: id)
+            selectedNoteId = nil
+            return
+        }
         do {
             try await api.sendEmpty("/api/notes/\(id)", method: "DELETE")
             selectedNoteId = nil
@@ -564,21 +611,52 @@ final class AppModel {
         showingSettings = false
     }
 
-    func createCollection(name: String) async throws {
+    func createCollection(name: String, slug: String? = nil, description: String = "", publicEnabled: Bool = false) async throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw APIClientError.http(400, "Collection name is required") }
+        if UITesting.isEnabled {
+            let resolvedSlug = (slug?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? slug! : trimmed)
+                .lowercased()
+                .replacingOccurrences(of: " ", with: "-")
+            collections.append(
+                CollectionRecord(
+                    id: "collection-\(UUID().uuidString)",
+                    name: trimmed,
+                    slug: resolvedSlug,
+                    description: description,
+                    publicEnabled: publicEnabled,
+                    wrappedDek: WrappedKey(v: 1, kemCiphertext: "", x25519EphemeralPublic: "", iv: "", ciphertext: ""),
+                    publicKey: "",
+                    wrappedPrivateKey: AesGcmBlob(iv: "", ciphertext: "")
+                )
+            )
+            return
+        }
         guard let masterPublicKey else { throw APIClientError.http(400, "Vault is locked") }
         let keys = try NoteCrypto.createCollectionKeys(masterPublic: masterPublicKey)
-        let body: [String: Any] = [
-            "name": name,
+        var body: [String: Any] = [
+            "name": trimmed,
+            "description": description,
+            "publicEnabled": publicEnabled,
             "wrappedDek": wrappedDict(keys.wrappedDek),
             "publicKey": keys.publicKey,
             "wrappedPrivateKey": ["iv": keys.wrappedPrivateKey.iv, "ciphertext": keys.wrappedPrivateKey.ciphertext],
         ]
+        if let slug, !slug.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            body["slug"] = slug.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         struct Created: Decodable { var collection: CollectionRecord }
         let _: Created = try await api.send("/api/collections", method: "POST", body: try JSONSerialization.data(withJSONObject: body))
         try await loadWorkspace()
     }
 
     func updateCollection(_ collection: CollectionRecord) async throws {
+        if UITesting.isEnabled {
+            if let index = collections.firstIndex(where: { $0.id == collection.id }) {
+                collections[index] = collection
+            }
+            return
+        }
         struct Updated: Decodable { var collection: CollectionRecord }
         let _: Updated = try await api.sendJSON(
             "/api/collections/\(collection.id)",
@@ -586,6 +664,83 @@ final class AppModel {
             body: CollectionPatch(name: collection.name, slug: collection.slug, description: collection.description, publicEnabled: collection.publicEnabled)
         )
         try await loadWorkspace()
+    }
+
+    func refreshSecurityLists() async {
+        if UITesting.isEnabled { return }
+        struct Tokens: Decodable { var tokens: [TokenRecord] }
+        struct Passkeys: Decodable { var passkeys: [PasskeyRecord] }
+        do {
+            apiTokens = (try await api.get("/api/tokens") as Tokens).tokens
+            passkeyRecords = (try await api.get("/api/auth/passkeys") as Passkeys).passkeys
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    func revokeAPIToken(_ token: TokenRecord) async throws {
+        if UITesting.isEnabled {
+            if let index = apiTokens.firstIndex(where: { $0.id == token.id }) {
+                apiTokens[index].revokedAt = Date().timeIntervalSince1970 * 1000
+            }
+            return
+        }
+        try await api.sendEmpty("/api/tokens/\(token.id)", method: "DELETE")
+        await refreshSecurityLists()
+    }
+
+    func createAPIToken(name: String, scopes: [String], collectionIds: [String]?) async throws -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw APIClientError.http(400, "Token name is required") }
+        guard !scopes.isEmpty else { throw APIClientError.http(400, "Select at least one scope") }
+        if UITesting.isEnabled {
+            let secret = "d1n_uitest_\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))"
+            apiTokens.insert(
+                TokenRecord(
+                    id: "token-\(UUID().uuidString)",
+                    name: trimmed,
+                    scopes: scopes,
+                    collectionIds: collectionIds,
+                    createdAt: Date().timeIntervalSince1970 * 1000
+                ),
+                at: 0
+            )
+            return secret
+        }
+        var payload: [String: Any] = ["name": trimmed, "scopes": scopes]
+        if let collectionIds, !collectionIds.isEmpty {
+            payload["collectionIds"] = collectionIds
+        } else {
+            payload["collectionIds"] = NSNull()
+        }
+        struct Created: Decodable { var token: String }
+        let created: Created = try await api.send("/api/tokens", method: "POST", body: try JSONSerialization.data(withJSONObject: payload))
+        await refreshSecurityLists()
+        return created.token
+    }
+
+    func renamePasskey(_ passkey: PasskeyRecord, to name: String) async throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw APIClientError.http(400, "Passkey name is required") }
+        if UITesting.isEnabled {
+            if let index = passkeyRecords.firstIndex(where: { $0.id == passkey.id }) {
+                passkeyRecords[index].name = trimmed
+            }
+            return
+        }
+        let encoded = try JSONSerialization.data(withJSONObject: ["name": trimmed])
+        try await api.sendEmpty("/api/auth/passkeys/\(passkey.id)", method: "PATCH", json: String(data: encoded, encoding: .utf8) ?? "{}")
+        await refreshSecurityLists()
+    }
+
+    func deletePasskey(_ passkey: PasskeyRecord) async throws {
+        if passkeyRecords.count <= 1 { throw APIClientError.http(400, "Keep at least one passkey") }
+        if UITesting.isEnabled {
+            passkeyRecords.removeAll { $0.id == passkey.id }
+            return
+        }
+        try await api.sendEmpty("/api/auth/passkeys/\(passkey.id)", method: "DELETE")
+        await refreshSecurityLists()
     }
 
     func attach(data: Data, filename: String, contentType: String) async {
