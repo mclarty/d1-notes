@@ -69,13 +69,12 @@ struct APITokensSettingsView: View {
                 createdSecret = secret
             }
         }
-        .confirmationDialog(
+        .alert(
             "Revoke this token?",
             isPresented: Binding(
                 get: { pendingRevoke != nil },
                 set: { if !$0 { pendingRevoke = nil } }
-            ),
-            titleVisibility: .visible
+            )
         ) {
             Button("Revoke Token", role: .destructive) {
                 guard let token = pendingRevoke else { return }

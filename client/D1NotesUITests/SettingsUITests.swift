@@ -85,7 +85,9 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(revokeButton(for: "Notes reader").waitForExistence(timeout: 5))
         revokeButton(for: "Notes reader").tap()
         XCTAssertTrue(app.buttons["Revoke Token"].waitForExistence(timeout: 5))
-        app.buttons["Cancel"].tap()
+        let cancel = app.alerts.buttons["Cancel"].exists ? app.alerts.buttons["Cancel"] : app.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
         XCTAssertTrue(revokeButton(for: "Notes reader").waitForExistence(timeout: 5))
     }
 
