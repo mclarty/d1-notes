@@ -105,14 +105,17 @@ struct LoginView: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 12)
                             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        Button("Connect") {
+                        Button {
                             focusedField = nil
                             model.applyServerURL()
                             Task { await model.boot() }
+                        } label: {
+                            Text("Connect")
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity)
                         }
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
                     }
 
                     Button {
@@ -141,12 +144,14 @@ struct LoginView: View {
                             .padding(.vertical, 12)
                             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .onSubmit { applyInvite(enrollLink) }
-                        Button("Continue with invite") {
+                        Button {
                             focusedField = nil
                             applyInvite(enrollLink)
+                        } label: {
+                            Text("Continue with invite")
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity)
                         }
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity)
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                         .disabled(enrollLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

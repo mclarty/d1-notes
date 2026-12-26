@@ -181,24 +181,26 @@ jobs:
           APP_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO_PLIST")"
           APP_BUNDLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO_PLIST")"
           ICON_PATH=""
-          ICON_SIZE=0
-          while IFS= read -r candidate; do
-            [ -f "$candidate" ] || continue
-            size="$(wc -c < "$candidate" | tr -d '[:space:]')"
-            if [ -n "$size" ] && [ "$size" -gt "$ICON_SIZE" ]; then
-              ICON_SIZE="$size"
-              ICON_PATH="$candidate"
-            fi
-          done <<EOF
+          if [ -f client/D1Notes/Assets.xcassets/AppIcon.appiconset/AppIcon.png ]; then
+            ICON_PATH="client/D1Notes/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+          else
+            ICON_SIZE=0
+            while IFS= read -r candidate; do
+              [ -f "$candidate" ] || continue
+              size="$(wc -c < "$candidate" | tr -d '[:space:]')"
+              if [ -n "$size" ] && [ "$size" -gt "$ICON_SIZE" ]; then
+                ICON_SIZE="$size"
+                ICON_PATH="$candidate"
+              fi
+            done <<EOF
           $(find "$APP_DIR" \( -name 'AppIcon*.png' -o -name 'Icon*.png' \) -print)
           EOF
-          if [ -z "$ICON_PATH" ] && [ -f client/D1Notes/Assets.xcassets/AppIcon.appiconset/AppIcon.png ]; then
-            ICON_PATH="client/D1Notes/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
           fi
           if [ -n "$ICON_PATH" ] && [ ! -f "$ICON_PATH" ]; then
             echo "Resolved icon path is not a file: $ICON_PATH"
             ICON_PATH=""
           fi
+          echo "Using icon: ${ICON_PATH:-none}"
 
           echo "ipa_path=$IPA_PATH" >> "$GITHUB_OUTPUT"
           echo "icon_path=${ICON_PATH:-}" >> "$GITHUB_OUTPUT"

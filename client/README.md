@@ -73,7 +73,7 @@ Collection delete is not exposed because the Worker API does not provide it.
 
 ```bash
 cd client
-xcodebuild test -scheme D1Notes -destination 'platform=iOS Simulator,name=iPhone 27.2' -quiet
+xcodebuild test -scheme D1Notes -destination 'platform=iOS Simulator,name=iPhone 16' -quiet
 ```
 
 `D1NotesTests` decrypts fixtures produced by the PWA WebCrypto helpers, including collection DEK wraps, recovery-passphrase wraps, enrollment blobs, and KEM note envelopes.
