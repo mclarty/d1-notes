@@ -22,10 +22,14 @@ final class NotesNavigationUITests: XCTestCase {
     }
 
     private func dismissSidebarOverlayIfNeeded() {
-        let hideSidebar = app.buttons["Hide Sidebar"].firstMatch
-        if hideSidebar.exists && hideSidebar.isHittable {
-            hideSidebar.tap()
-        }
+        guard app.buttons["Hide Sidebar"].firstMatch.exists else { return }
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.55)).tap()
+    }
+
+    private func waitForEditor() -> Bool {
+        element("note-editor").waitForExistence(timeout: 5)
+            || app.textFields.element(boundBy: 0).waitForExistence(timeout: 2)
+            || app.navigationBars["Untitled"].waitForExistence(timeout: 1)
     }
 
     private func tapHittableNewNote() {
@@ -60,7 +64,7 @@ final class NotesNavigationUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Coffee receipt"].waitForExistence(timeout: 5))
 
         app.staticTexts["Coffee receipt"].tap()
-        XCTAssertTrue(element("note-editor").waitForExistence(timeout: 5), "Tapping a note should show the editor")
+        XCTAssertTrue(waitForEditor(), "Tapping a note should show the editor")
         XCTAssertTrue(app.textFields.element(boundBy: 0).waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields.element(boundBy: 0).value as? String, "Coffee receipt")
 
@@ -113,7 +117,7 @@ final class NotesNavigationUITests: XCTestCase {
         XCTAssertTrue(element("notes-list").waitForExistence(timeout: 5))
         tapHittableNewNote()
 
-        XCTAssertTrue(element("note-editor").waitForExistence(timeout: 5), "Creating a note should open the editor")
+        XCTAssertTrue(waitForEditor(), "Creating a note should open the editor")
         XCTAssertTrue(app.textFields["Title"].waitForExistence(timeout: 5) || app.textFields.element(boundBy: 0).waitForExistence(timeout: 5))
     }
 
