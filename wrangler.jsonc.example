@@ -23,7 +23,11 @@
   "vars": {
     "APP_NAME": "D1 Notes",
     "APP_HOSTNAME": "notes.example.com",
-    "BASE_DOMAIN": "example.com"
+    "BASE_DOMAIN": "example.com",
+    // Optional. Set to <TEAM_ID>.<BUNDLE_ID> (for example TEAMID.com.example.d1notes)
+    // so the Worker serves /.well-known/apple-app-site-association for native iOS Passkeys.
+    // Comma-separated IDs are accepted. Leave empty or omit to return 404.
+    // "IOS_APP_ID": "TEAMID.com.example.d1notes"
   },
   "d1_databases": [
     {

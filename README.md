@@ -91,6 +91,7 @@ Fill in:
 | `vars.APP_NAME` | Default instance title before first-run setup |
 | `vars.APP_HOSTNAME` | App host, for example `notes.example.com` |
 | `vars.BASE_DOMAIN` | Parent domain for collection sites, for example `example.com` |
+| `vars.IOS_APP_ID` | Optional. Apple app ID `<TEAM_ID>.<BUNDLE_ID>` for native iOS Passkeys. Comma-separated IDs are accepted. Leave empty to skip AASA. |
 | `d1_databases[0].database_name` | The name you passed to `wrangler d1 create` |
 | `d1_databases[0].database_id` | The id printed by `wrangler d1 create` |
 | `r2_buckets[0].bucket_name` | The bucket you passed to `wrangler r2 bucket create` |
@@ -214,12 +215,13 @@ Mint the write token in Settings. Restrict it to Paper Trail if the Shortcut is 
 | `APP_NAME` | `D1 Notes` | Default instance title and WebAuthn RP name |
 | `APP_HOSTNAME` | `notes.example.com` | App and per-note public host |
 | `BASE_DOMAIN` | `example.com` | Parent domain for collection subdomains |
+| `IOS_APP_ID` | empty | Optional Apple app ID `<TEAM_ID>.<BUNDLE_ID>` used to serve `/.well-known/apple-app-site-association`. Comma-separated IDs are accepted. When unset, that path returns 404. |
 
 Bindings: `DB` (D1), `ATTACHMENTS` (R2), `ASSETS` (Static Assets).
 
 ## Native iOS app
 
-The SwiftUI client lives in [`/client`](./client). Open `client/D1Notes.xcodeproj` in Xcode, set your Team ID and Associated Domains, and point the app at any D1 Notes instance. See [`client/README.md`](./client/README.md) for signing, Passkeys, enrollment invites, and tests.
+The SwiftUI client lives in [`/client`](./client). Open `client/D1Notes.xcodeproj` in Xcode, set your Team ID and Associated Domains, and point the app at any D1 Notes instance. Set Worker `IOS_APP_ID` so `https://<APP_HOSTNAME>/.well-known/apple-app-site-association` is served for that app. See [`client/README.md`](./client/README.md) for signing, Passkeys, enrollment invites, and tests.
 
 ## License
 

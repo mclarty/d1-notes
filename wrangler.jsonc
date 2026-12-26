@@ -20,7 +20,8 @@
   "vars": {
     "APP_NAME": "D1 Notes",
     "APP_HOSTNAME": "notes.example.com",
-    "BASE_DOMAIN": "example.com"
+    "BASE_DOMAIN": "example.com",
+    "IOS_APP_ID": ""
   },
   "d1_databases": [
     {

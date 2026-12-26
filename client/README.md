@@ -30,7 +30,7 @@ On first launch, set the server URL to your instance. The default placeholder is
 Native Passkeys require the app to be associated with the same relying-party host the Worker uses (`APP_HOSTNAME`).
 
 1. In the Apple Developer portal, enable **Associated Domains** for the App ID.
-2. Host `https://<APP_HOSTNAME>/.well-known/apple-app-site-association` with your Team ID and bundle ID:
+2. Set Worker var `IOS_APP_ID` to `<TEAM_ID>.<BUNDLE_ID>` (comma-separated IDs are accepted). The Worker then serves `GET /.well-known/apple-app-site-association` and `GET /apple-app-site-association` as:
 
 ```json
 {
@@ -49,7 +49,8 @@ Native Passkeys require the app to be associated with the same relying-party hos
 }
 ```
 
-3. Update `D1Notes/D1Notes.entitlements` so `webcredentials:` and `applinks:` match your host.
+When `IOS_APP_ID` is unset or empty, those paths return 404. Keep the value in gitignored `wrangler.local.jsonc`; do not commit a personal Team ID.
+3. Point `D1Notes/D1Notes.entitlements` at your host (`webcredentials:<APP_HOSTNAME>` and `applinks:<APP_HOSTNAME>`). The tracked file keeps the `notes.example.com` placeholder. For OTA builds, set repository variable or secret `IOS_ASSOCIATED_DOMAIN` to your host; the **iOS OTA** workflow injects that domain before archive.
 4. The Worker already derives `rpID` and origin from the request host. Sign in from the app against that same host.
 
 Passkeys on the simulator work for `localhost` only when the Worker RP ID is `localhost`. Production hosts need a real device or a properly associated domain.
@@ -94,6 +95,7 @@ Set these repository secrets:
 | `APPLE_TEAM_ID` | 10-character Team ID. Optional if the profile contains `TeamIdentifier` |
 | `OTA_URL` | OTA server origin |
 | `OTA_PUBLISH_TOKEN` | Bearer token for the OTA HTTP Publish API |
+| `IOS_ASSOCIATED_DOMAIN` | Optional. App host for Associated Domains, for example `notes.example.com`. May also be set as a repository variable. When present, the workflow writes `webcredentials:` and `applinks:` for that host into `D1Notes.entitlements` before archive. |
 
 Encode the signing files on macOS:
 
@@ -104,6 +106,7 @@ gh secret set APPLE_CERT_PASSWORD
 gh secret set APPLE_TEAM_ID
 gh secret set OTA_URL
 gh secret set OTA_PUBLISH_TOKEN
+gh variable set IOS_ASSOCIATED_DOMAIN
 ```
 
 `gh secret set` reads the secret value from stdin when you omit the value. Dispatch **iOS OTA** with optional build notes, or push a `client/**` change to `main`. The workflow prints the install page URL in the Actions summary.

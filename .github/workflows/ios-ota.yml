@@ -107,6 +107,30 @@ jobs:
           echo "identity=$IDENTITY" >> "$GITHUB_OUTPUT"
           echo "Imported profile $PROFILE_NAME ($PROFILE_UUID) for $BUNDLE_ID using $EXPORT_METHOD"
 
+      - name: Inject Associated Domains
+        if: steps.secrets.outputs.skip != 'true'
+        env:
+          IOS_ASSOCIATED_DOMAIN: ${{ vars.IOS_ASSOCIATED_DOMAIN || secrets.IOS_ASSOCIATED_DOMAIN }}
+        run: |
+          set -euo pipefail
+          RAW="${IOS_ASSOCIATED_DOMAIN:-}"
+          DOMAIN="$(printf '%s' "$RAW" | tr -d '[:space:]')"
+          DOMAIN="${DOMAIN#https://}"
+          DOMAIN="${DOMAIN#http://}"
+          DOMAIN="${DOMAIN%%/*}"
+          DOMAIN="${DOMAIN%%:*}"
+          if [ -z "$DOMAIN" ]; then
+            echo "IOS_ASSOCIATED_DOMAIN is unset; leaving D1Notes.entitlements unchanged"
+            exit 0
+          fi
+          ENTITLEMENTS="client/D1Notes/D1Notes.entitlements"
+          /usr/libexec/PlistBuddy -c 'Delete :com.apple.developer.associated-domains' "$ENTITLEMENTS" >/dev/null 2>&1 || true
+          /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.associated-domains array' "$ENTITLEMENTS"
+          /usr/libexec/PlistBuddy -c "Add :com.apple.developer.associated-domains:0 string webcredentials:${DOMAIN}" "$ENTITLEMENTS"
+          /usr/libexec/PlistBuddy -c "Add :com.apple.developer.associated-domains:1 string applinks:${DOMAIN}" "$ENTITLEMENTS"
+          echo "Set Associated Domains to webcredentials:${DOMAIN} and applinks:${DOMAIN}"
+          /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.associated-domains' "$ENTITLEMENTS"
+
       - name: Archive and export signed IPA
         id: archive
         if: steps.secrets.outputs.skip != 'true'

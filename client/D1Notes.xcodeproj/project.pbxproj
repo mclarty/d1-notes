@@ -377,7 +377,7 @@
 				CODE_SIGN_ENTITLEMENTS = D1Notes/D1Notes.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = D1Notes/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "D1 Notes";
@@ -483,7 +483,7 @@
 				CODE_SIGN_ENTITLEMENTS = D1Notes/D1Notes.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = D1Notes/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "D1 Notes";

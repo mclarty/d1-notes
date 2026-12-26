@@ -1,5 +1,6 @@
 import { parseHost, isPublicShortSlug, firstPathSegment } from "../shared/routing";
 import { resolveWorkerConfig } from "../shared/config";
+import { handleAppleAppSiteAssociation } from "./aasa";
 import {
   handleAddPasskeyOptions,
   handleAddPasskeyVerify,
@@ -179,6 +180,9 @@ async function handleApi(request: Request, env: Env, pathname: string): Promise<
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const aasa = handleAppleAppSiteAssociation(request, env);
+    if (aasa) return aasa;
+
     const hostHeader = request.headers.get("host") || url.host;
     const config = resolveWorkerConfig(env);
     const hostRoute = parseHost(hostHeader, config.appHostname, config.baseDomain);
