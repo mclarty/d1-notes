@@ -80,4 +80,30 @@ xcodebuild test -scheme D1Notes -destination 'platform=iOS Simulator,name=iPhone
 
 ## Publishing
 
-Archive in Xcode and distribute with TestFlight, or use an OTA / ad-hoc flow if you already publish iOS builds that way. Do not commit signing certificates, provisioning profiles, or API tokens.
+Archive in Xcode and distribute with TestFlight, or publish a signed IPA with the **iOS OTA** GitHub Actions workflow. Do not commit signing certificates, provisioning profiles, or API tokens.
+
+The workflow runs on `macos-latest` for `workflow_dispatch` and for pushes to `main` that change `client/**`. If the signing or OTA secrets are missing, the job exits successfully and prints which secrets are absent. That keeps forks of this public repo from failing.
+
+Set these repository secrets:
+
+| Secret | Purpose |
+| --- | --- |
+| `APPLE_CERT_P12_BASE64` | Base64-encoded Apple Development or Ad Hoc `.p12` |
+| `APPLE_CERT_PASSWORD` | Password for that `.p12` |
+| `APPLE_PROVISION_PROFILE_BASE64` | Base64-encoded `.mobileprovision` |
+| `APPLE_TEAM_ID` | 10-character Team ID. Optional if the profile contains `TeamIdentifier` |
+| `OTA_URL` | OTA server origin |
+| `OTA_PUBLISH_TOKEN` | Bearer token for the OTA HTTP Publish API |
+
+Encode the signing files on macOS:
+
+```bash
+base64 -i Certificates.p12 | gh secret set APPLE_CERT_P12_BASE64
+base64 -i D1Notes.mobileprovision | gh secret set APPLE_PROVISION_PROFILE_BASE64
+gh secret set APPLE_CERT_PASSWORD
+gh secret set APPLE_TEAM_ID
+gh secret set OTA_URL
+gh secret set OTA_PUBLISH_TOKEN
+```
+
+`gh secret set` reads the secret value from stdin when you omit the value. Dispatch **iOS OTA** with optional build notes, or push a `client/**` change to `main`. The workflow prints the install page URL in the Actions summary.
