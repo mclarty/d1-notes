@@ -21,6 +21,31 @@ struct RootView: View {
     }
 }
 
+struct BrandHeader: View {
+    var title: String
+    var subtitle: String
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "note.text")
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 64, height: 64)
+                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.largeTitle.bold())
+                .multilineTextAlignment(.center)
+            Text(subtitle)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
+    }
+}
+
 struct ServerURLField: View {
     @Environment(AppModel.self) private var model
 
@@ -30,44 +55,124 @@ struct ServerURLField: View {
             .textInputAutocapitalization(.never)
             .keyboardType(.URL)
             .autocorrectionDisabled()
+            .textContentType(.URL)
+            .submitLabel(.go)
             .onSubmit { model.applyServerURL() }
+    }
+}
+
+struct StatusBanner: View {
+    let text: String
+
+    var body: some View {
+        if !text.isEmpty {
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(.red)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
     }
 }
 
 struct LoginView: View {
     @Environment(AppModel.self) private var model
     @State private var enrollLink = ""
+    @FocusState private var focusedField: Field?
+
+    private enum Field {
+        case server
+        case enroll
+    }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Server") {
-                    ServerURLField()
-                    Button("Connect") {
-                        model.applyServerURL()
-                        Task { await model.boot() }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    BrandHeader(
+                        title: model.settings.appName,
+                        subtitle: "Connect to your instance, then sign in with a passkey."
+                    )
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Server")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+                        ServerURLField()
+                            .focused($focusedField, equals: .server)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        Button {
+                            focusedField = nil
+                            model.applyServerURL()
+                            Task { await model.boot() }
+                        } label: {
+                            Text("Connect")
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
                     }
-                }
-                Section {
-                    Button("Sign in with Passkey") {
+
+                    Button {
+                        focusedField = nil
                         model.applyServerURL()
                         Task { await model.login() }
+                    } label: {
+                        Text("Sign in with Passkey")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                }
-                Section("Enroll this device") {
-                    TextField("Paste enrollment link or code", text: $enrollLink)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button("Continue with invite") {
-                        applyInvite(enrollLink)
+                    .controlSize(.large)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Enroll this device")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+                        TextField("Paste enrollment link or code", text: $enrollLink)
+                            .focused($focusedField, equals: .enroll)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.continue)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .onSubmit { applyInvite(enrollLink) }
+                        Button {
+                            focusedField = nil
+                            applyInvite(enrollLink)
+                        } label: {
+                            Text("Continue with invite")
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .disabled(enrollLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
+
+                    StatusBanner(text: model.status)
                 }
-                if !model.status.isEmpty {
-                    Text(model.status).foregroundStyle(.red)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color(.systemGroupedBackground))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { focusedField = nil }
                 }
             }
-            .navigationTitle(model.settings.appName)
         }
     }
 
@@ -86,23 +191,47 @@ struct LoginView: View {
 struct UnlockView: View {
     @Environment(AppModel.self) private var model
     @State private var passphrase = ""
+    @FocusState private var passphraseFocused: Bool
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    Text("This device is signed in, but the master private key is not stored here yet.")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    BrandHeader(
+                        title: "Unlock encryption keys",
+                        subtitle: "This device is signed in, but the master private key is not stored here yet."
+                    )
                     SecureField("Recovery passphrase", text: $passphrase)
-                    Button("Unlock vault") {
-                        Task { await model.unlockWithPassphrase(passphrase) }
+                        .focused($passphraseFocused)
+                        .textContentType(.password)
+                        .submitLabel(.go)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 12)
+                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .onSubmit { unlock() }
+                    Button(action: unlock) {
+                        Text("Unlock vault")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(passphrase.isEmpty)
+                    StatusBanner(text: model.status)
                 }
-                if !model.status.isEmpty {
-                    Text(model.status).foregroundStyle(.red)
-                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
-            .navigationTitle("Unlock encryption keys")
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color(.systemGroupedBackground))
+            .navigationBarTitleDisplayMode(.inline)
         }
+    }
+
+    private func unlock() {
+        passphraseFocused = false
+        Task { await model.unlockWithPassphrase(passphrase) }
     }
 }

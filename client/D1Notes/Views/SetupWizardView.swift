@@ -39,16 +39,21 @@ struct SetupWizardView: View {
                 } else {
                     Section("Vault") {
                         Text("This registers a passkey, generates a post-quantum master key on this device, and wraps a recovery copy with a passphrase.")
+                            .foregroundStyle(.secondary)
                         SecureField("Recovery passphrase", text: $passphrase)
                         SecureField("Confirm passphrase", text: $confirm)
                         TextField("Passkey device label", text: $passkeyName)
                     }
                 }
                 if !model.status.isEmpty {
-                    Text(model.status).foregroundStyle(.red)
+                    Section {
+                        Text(model.status).foregroundStyle(.red)
+                    }
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Create your vault")
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 if step > 1 {
                     ToolbarItem(placement: .cancellationAction) {
@@ -59,6 +64,7 @@ struct SetupWizardView: View {
                     Button(step < 3 ? "Continue" : "Create passkey and vault") {
                         advance()
                     }
+                    .fontWeight(.semibold)
                 }
             }
         }
@@ -109,20 +115,57 @@ struct EnrollView: View {
     @Environment(AppModel.self) private var model
     @State private var deviceName = "New device"
     @State private var token = ""
+    @FocusState private var focusedField: Field?
+
+    private enum Field {
+        case server
+        case device
+        case token
+    }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Server") { ServerURLField() }
-                Section {
-                    Text("Register a passkey for this iPhone or iPad. If the invite link included the encryption fragment, this device can unlock notes immediately.")
-                    TextField("Device label", text: $deviceName)
-                    TextField("Manual code", text: $token)
-                    if model.enrollWrapKey == nil {
-                        Text("This invite is missing the encryption fragment. After the passkey is created you will unlock with the recovery passphrase.")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    BrandHeader(
+                        title: "Add this device",
+                        subtitle: "Register a passkey for this iPhone or iPad. If the invite link included the encryption fragment, this device can unlock notes immediately."
+                    )
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Server")
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+                        ServerURLField()
+                            .focused($focusedField, equals: .server)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    Button("Create passkey and sign in") {
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        TextField("Device label", text: $deviceName)
+                            .focused($focusedField, equals: .device)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        TextField("Manual code", text: $token)
+                            .focused($focusedField, equals: .token)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        if model.enrollWrapKey == nil {
+                            Text("This invite is missing the encryption fragment. After the passkey is created you will unlock with the recovery passphrase.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Button {
+                        focusedField = nil
                         model.applyServerURL()
                         Task {
                             await model.completeEnrollment(
@@ -131,14 +174,24 @@ struct EnrollView: View {
                                 deviceName: deviceName
                             )
                         }
+                    } label: {
+                        Text("Create passkey and sign in")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+
+                    StatusBanner(text: model.status)
                 }
-                if !model.status.isEmpty {
-                    Text(model.status).foregroundStyle(.red)
-                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             }
-            .navigationTitle("Add this device")
+            .scrollDismissesKeyboard(.interactively)
+            .background(Color(.systemGroupedBackground))
+            .navigationBarTitleDisplayMode(.inline)
             .onAppear { token = model.enrollToken ?? "" }
         }
     }
