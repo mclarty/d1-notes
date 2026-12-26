@@ -24,17 +24,26 @@
 		8966BB119C02333A71DEFDDE /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA999DCD21FFA07D21819B7F /* RootView.swift */; };
 		A18635AE8B4B3381A5B0F5D0 /* NotesSplitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F1EB2FDD80278AB7812CA07 /* NotesSplitView.swift */; };
 		A5835A16A2BC3492A6695F91 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 459145A5DF856DB63AFC6330 /* Models.swift */; };
+		A9D5A92C0DBEA37B768F4B32 /* UITesting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E04DF312A508BF9865C85A9 /* UITesting.swift */; };
 		B9BB9FF74921B44EFE0D6306 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA06752C6B3DE06BD90BACDE /* APIClient.swift */; };
 		C8E05DC778367C00A7420E54 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1502FB3AFDF345A95F6DFC22 /* KeychainStore.swift */; };
 		DCFBAFDA82C91E8855E7DFF1 /* SetupWizardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DF8475D95852FCAE9ADC921 /* SetupWizardView.swift */; };
 		E7F5B257FEB9765FACC77247 /* NoteCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC03FFA932A7DD39E8AA616 /* NoteCrypto.swift */; };
 		EB7A43B65FB01F558C0FA1B0 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F8AEDF77BFC47D05AF7B0C /* SettingsView.swift */; };
 		F223B33E0306E3A40ED23190 /* pwa-crypto.json in Resources */ = {isa = PBXBuildFile; fileRef = D3DA3FA4F99FE79868B1C700 /* pwa-crypto.json */; };
+		FA8F94A3953742AF9A9E0900 /* NotesNavigationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FE490DBB1C8D639DE97DE41 /* NotesNavigationUITests.swift */; };
 		FC0D2CE114B6D0B6990713B7 /* pwa-crypto.json in Sources */ = {isa = PBXBuildFile; fileRef = D3DA3FA4F99FE79868B1C700 /* pwa-crypto.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
 		2F0AEBA44FF3A8449C8D7006 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0521E91671917829F19BB325 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6967EDAE5B9D8B4006D7CAD3;
+			remoteInfo = D1Notes;
+		};
+		5BAA8014E31A0BBF3CE9250F /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 0521E91671917829F19BB325 /* Project object */;
 			proxyType = 1;
@@ -47,7 +56,9 @@
 		05F5675D975F640D84D3D48E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1502FB3AFDF345A95F6DFC22 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		18D020A36FF383D4451C8294 /* PureSwiftMLKEM768.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PureSwiftMLKEM768.swift; sourceTree = "<group>"; };
+		1FE490DBB1C8D639DE97DE41 /* NotesNavigationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesNavigationUITests.swift; sourceTree = "<group>"; };
 		2A4763E8663DCCCB9A085434 /* HybridCrypto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HybridCrypto.swift; sourceTree = "<group>"; };
+		2E04DF312A508BF9865C85A9 /* UITesting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITesting.swift; sourceTree = "<group>"; };
 		30C172DDA96CB8A52E2274E9 /* LICENSE.MLKEMNativeSwift */ = {isa = PBXFileReference; path = LICENSE.MLKEMNativeSwift; sourceTree = "<group>"; };
 		357B41787521DE6F6E44F5A6 /* Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Formatting.swift; sourceTree = "<group>"; };
 		39780A95D6BDB52AB4B1AD17 /* D1Notes.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = D1Notes.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -60,7 +71,6 @@
 		6FD9FF0B1BD5A0675CBDCA09 /* D1NotesTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = D1NotesTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		80A2BEA9799983123F528871 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		813390B477F11C0AE405F485 /* MLKEM768.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MLKEM768.swift; sourceTree = "<group>"; };
-		865223D86AAEF499CB8EE514 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8D3C6E68FCDFE371FD6DE7BA /* MLKEMError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MLKEMError.swift; sourceTree = "<group>"; };
 		9F1EB2FDD80278AB7812CA07 /* NotesSplitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesSplitView.swift; sourceTree = "<group>"; };
 		AA06752C6B3DE06BD90BACDE /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
@@ -71,6 +81,7 @@
 		DA999DCD21FFA07D21819B7F /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		DFDF334376FA97529ABAE72F /* D1Notes.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = D1Notes.entitlements; sourceTree = "<group>"; };
 		E783B8FE8A4D555C3039673E /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		EABCF1A4540C74DEB079DFCB /* D1NotesUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = D1NotesUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -95,6 +106,7 @@
 			children = (
 				39780A95D6BDB52AB4B1AD17 /* D1Notes.app */,
 				6FD9FF0B1BD5A0675CBDCA09 /* D1NotesTests.xctest */,
+				EABCF1A4540C74DEB079DFCB /* D1NotesUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -113,6 +125,7 @@
 			children = (
 				5CE411FA6B0B203106C1C456 /* D1Notes */,
 				318B97FE9E03808225E050A0 /* D1NotesTests */,
+				5D9B6793858E67C7A9962318 /* D1NotesUITests */,
 				1BF7D2D963544F124B46295A /* Products */,
 			);
 			sourceTree = "<group>";
@@ -135,7 +148,6 @@
 				05F5675D975F640D84D3D48E /* Assets.xcassets */,
 				DFDF334376FA97529ABAE72F /* D1Notes.entitlements */,
 				41A122CB62ADE79C0A1A11AA /* D1NotesApp.swift */,
-				865223D86AAEF499CB8EE514 /* Info.plist */,
 				1B4FF418C87F98556D3AD54A /* App */,
 				63FDBFD3942321D7B325DF40 /* Auth */,
 				45E94CC312EB227EDAE62D1D /* Crypto */,
@@ -146,6 +158,14 @@
 				898759C8A59F2B6D94ECE007 /* Views */,
 			);
 			path = D1Notes;
+			sourceTree = "<group>";
+		};
+		5D9B6793858E67C7A9962318 /* D1NotesUITests */ = {
+			isa = PBXGroup;
+			children = (
+				1FE490DBB1C8D639DE97DE41 /* NotesNavigationUITests.swift */,
+			);
+			path = D1NotesUITests;
 			sourceTree = "<group>";
 		};
 		63FDBFD3942321D7B325DF40 /* Auth */ = {
@@ -199,6 +219,7 @@
 			isa = PBXGroup;
 			children = (
 				357B41787521DE6F6E44F5A6 /* Formatting.swift */,
+				2E04DF312A508BF9865C85A9 /* UITesting.swift */,
 			);
 			path = Support;
 			sourceTree = "<group>";
@@ -214,6 +235,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		22A3477AAEC392B014CE5CED /* D1NotesUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0A61BAA36F517A758A43DE33 /* Build configuration list for PBXNativeTarget "D1NotesUITests" */;
+			buildPhases = (
+				EA72A29F4FD50ED1106A3450 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C37204D31DBA84073B4E7557 /* PBXTargetDependency */,
+			);
+			name = D1NotesUITests;
+			packageProductDependencies = (
+			);
+			productName = D1NotesUITests;
+			productReference = EABCF1A4540C74DEB079DFCB /* D1NotesUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		6967EDAE5B9D8B4006D7CAD3 /* D1Notes */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = EACA9DA6093C75EB311D3D9D /* Build configuration list for PBXNativeTarget "D1Notes" */;
@@ -260,6 +299,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					22A3477AAEC392B014CE5CED = {
+						TestTargetID = 6967EDAE5B9D8B4006D7CAD3;
+					};
 					6967EDAE5B9D8B4006D7CAD3 = {
 						ProvisioningStyle = Automatic;
 					};
@@ -281,6 +323,7 @@
 			targets = (
 				6967EDAE5B9D8B4006D7CAD3 /* D1Notes */,
 				B804CE9303E4E069C68CEC2E /* D1NotesTests */,
+				22A3477AAEC392B014CE5CED /* D1NotesUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -329,6 +372,7 @@
 				8966BB119C02333A71DEFDDE /* RootView.swift in Sources */,
 				EB7A43B65FB01F558C0FA1B0 /* SettingsView.swift in Sources */,
 				DCFBAFDA82C91E8855E7DFF1 /* SetupWizardView.swift in Sources */,
+				A9D5A92C0DBEA37B768F4B32 /* UITesting.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -341,6 +385,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EA72A29F4FD50ED1106A3450 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA8F94A3953742AF9A9E0900 /* NotesNavigationUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -348,6 +400,11 @@
 			isa = PBXTargetDependency;
 			target = 6967EDAE5B9D8B4006D7CAD3 /* D1Notes */;
 			targetProxy = 2F0AEBA44FF3A8449C8D7006 /* PBXContainerItemProxy */;
+		};
+		C37204D31DBA84073B4E7557 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 6967EDAE5B9D8B4006D7CAD3 /* D1Notes */;
+			targetProxy = 5BAA8014E31A0BBF3CE9250F /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -377,7 +434,7 @@
 				CODE_SIGN_ENTITLEMENTS = D1Notes/D1Notes.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = D1Notes/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "D1 Notes";
@@ -390,6 +447,7 @@
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = me.mclarty.d1notes;
 				SDKROOT = iphoneos;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
@@ -410,6 +468,40 @@
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/D1Notes.app/D1Notes";
 			};
 			name = Debug;
+		};
+		76F827223938907A945ECC75 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = me.mclarty.d1notes.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = D1Notes;
+			};
+			name = Debug;
+		};
+		8BED94995BCFB41E8F3BDD98 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = me.mclarty.d1notes.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = D1Notes;
+			};
+			name = Release;
 		};
 		B22363A19CE825374530C47A /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -483,7 +575,7 @@
 				CODE_SIGN_ENTITLEMENTS = D1Notes/D1Notes.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = D1Notes/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "D1 Notes";
@@ -496,6 +588,7 @@
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = me.mclarty.d1notes;
 				SDKROOT = iphoneos;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
@@ -560,6 +653,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		0A61BAA36F517A758A43DE33 /* Build configuration list for PBXNativeTarget "D1NotesUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				76F827223938907A945ECC75 /* Debug */,
+				8BED94995BCFB41E8F3BDD98 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		0CF15CA5392FC84F1B6168DE /* Build configuration list for PBXNativeTarget "D1NotesTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

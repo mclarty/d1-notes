@@ -17,7 +17,13 @@ struct RootView: View {
                 NotesSplitView()
             }
         }
-        .task { await model.boot() }
+        .task {
+            if UITesting.isEnabled {
+                model.loadUITestFixture()
+            } else {
+                await model.boot()
+            }
+        }
     }
 }
 

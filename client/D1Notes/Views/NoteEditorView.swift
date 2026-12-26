@@ -79,6 +79,7 @@ struct NoteEditorView: View {
                 .scrollDismissesKeyboard(.interactively)
                 .navigationTitle(model.draftTitle.isEmpty ? "Untitled" : model.draftTitle)
                 .navigationBarTitleDisplayMode(.inline)
+                .accessibilityIdentifier("note-editor")
                 .toolbar { editorToolbar }
                 .photosPicker(isPresented: .constant(false), selection: $photoItem)
                 .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in

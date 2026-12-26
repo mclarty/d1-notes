@@ -26,6 +26,20 @@ final class CryptoInteropTests: XCTestCase {
         return try JSONDecoder().decode(Fixture.self, from: data)
     }
 
+    @MainActor
+    func testUITestFixtureLoadsCollectionsAndNotes() {
+        let model = AppModel()
+        model.loadUITestFixture()
+        XCTAssertTrue(model.authenticated)
+        XCTAssertTrue(model.unlocked)
+        XCTAssertEqual(model.collections.map(\.name), ["Paper Trail", "Work"])
+        XCTAssertEqual(Set(model.visibleNotes.map(\.title)), ["Coffee receipt", "Standup notes"])
+        model.selectedCollectionId = "paper-trail"
+        XCTAssertEqual(model.visibleNotes.map(\.title), ["Coffee receipt"])
+        model.selectedTag = "receipt"
+        XCTAssertEqual(model.visibleNotes.map(\.id), ["note-receipt"])
+    }
+
     func testUnwrapsPWACollectionDEKAndNote() throws {
         let fixture = try loadFixture()
         let masterSecret = try Bytes.base64URLDecode(fixture.masterSecretKey)

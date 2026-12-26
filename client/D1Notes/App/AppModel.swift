@@ -63,6 +63,9 @@ final class AppModel {
         if let secret = KeychainStore.get(account: "master-secret") {
             masterSecret = secret
         }
+        if UITesting.isEnabled {
+            loadUITestFixture()
+        }
     }
 
     var preferredColorScheme: ColorScheme? {
@@ -71,6 +74,69 @@ final class AppModel {
         case .light: return .light
         case .dark: return .dark
         }
+    }
+
+    func loadUITestFixture() {
+        authenticated = true
+        unlocked = true
+        needsSetup = false
+        showingUnlock = false
+        settings.appName = "D1 Notes"
+        let dummyWrap = WrappedKey(v: 1, kemCiphertext: "", x25519EphemeralPublic: "", iv: "", ciphertext: "")
+        let dummyBlob = AesGcmBlob(iv: "", ciphertext: "")
+        collections = [
+            CollectionRecord(
+                id: "paper-trail",
+                name: "Paper Trail",
+                slug: "paper-trail",
+                description: "Receipts",
+                publicEnabled: false,
+                wrappedDek: dummyWrap,
+                publicKey: "",
+                wrappedPrivateKey: dummyBlob
+            ),
+            CollectionRecord(
+                id: "work",
+                name: "Work",
+                slug: "work",
+                description: "Work notes",
+                publicEnabled: false,
+                wrappedDek: dummyWrap,
+                publicKey: "",
+                wrappedPrivateKey: dummyBlob
+            ),
+        ]
+        let now = Date().timeIntervalSince1970 * 1000
+        decrypted = [
+            "note-receipt": DecryptedNote(
+                id: "note-receipt",
+                collectionId: "paper-trail",
+                title: "Coffee receipt",
+                markdown: "Latte and pastry.",
+                tags: ["receipt"],
+                shortSlug: nil,
+                isPublic: false,
+                createdAt: now,
+                updatedAt: now
+            ),
+            "note-standup": DecryptedNote(
+                id: "note-standup",
+                collectionId: "work",
+                title: "Standup notes",
+                markdown: "Ship the iPhone navigation fix.",
+                tags: ["work"],
+                shortSlug: nil,
+                isPublic: false,
+                createdAt: now - 60_000,
+                updatedAt: now - 60_000
+            ),
+        ]
+        selectedCollectionId = "all"
+        selectedTag = nil
+        selectedNoteId = nil
+        query = ""
+        listPage = 1
+        status = ""
     }
 
     func applyServerURL() {

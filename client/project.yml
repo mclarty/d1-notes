@@ -29,12 +29,30 @@ targets:
         INFOPLIST_KEY_LSRequiresIPhoneOS: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        CURRENT_PROJECT_VERSION: 3
+        CURRENT_PROJECT_VERSION: 4
         MARKETING_VERSION: 1.0.0
         CODE_SIGN_STYLE: Automatic
         SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
     info:
       path: D1Notes/Info.plist
+      properties:
+        CFBundleDisplayName: D1 Notes
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
   D1NotesTests:
     type: bundle.unit-test
     platform: iOS
@@ -49,3 +67,26 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.mclarty.d1notes.tests
         GENERATE_INFOPLIST_FILE: true
+  D1NotesUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: D1NotesUITests
+    dependencies:
+      - target: D1Notes
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.mclarty.d1notes.uitests
+        GENERATE_INFOPLIST_FILE: true
+        TEST_TARGET_NAME: D1Notes
+schemes:
+  D1Notes:
+    build:
+      targets:
+        D1Notes: all
+        D1NotesTests: [test]
+        D1NotesUITests: [test]
+    test:
+      targets:
+        - D1NotesTests
+        - D1NotesUITests
