@@ -51,7 +51,7 @@ struct LiveMarkdownEditor: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
-            guard let live = textView as? LiveMarkdownTextView else { return }
+            guard let live = textView as? LiveMarkdownTextView, !live.isApplyingStyle else { return }
             let next = live.plainMarkdown
             if markdown.wrappedValue != next {
                 markdown.wrappedValue = next
@@ -76,7 +76,7 @@ struct LiveMarkdownEditor: UIViewRepresentable {
 
 final class LiveMarkdownTextView: UITextView, UIGestureRecognizerDelegate {
     weak var coordinator: LiveMarkdownEditor.Coordinator?
-    private var applyingStyle = false
+    private(set) var isApplyingStyle = false
     private var lastLayoutWidth: CGFloat = 0
 
     var plainMarkdown: String { text ?? "" }
@@ -145,12 +145,16 @@ final class LiveMarkdownTextView: UITextView, UIGestureRecognizerDelegate {
 
     func applyMarkdown(_ markdown: String, preservingSelection: Bool) {
         let selected = selectedRange
-        applyingStyle = true
-        attributedText = MarkdownHighlighter.attributedString(
-            from: markdown,
-            theme: .current(compatibleWith: traitCollection)
-        )
-        applyingStyle = false
+        isApplyingStyle = true
+        if plainMarkdown == markdown, textStorage.length == (markdown as NSString).length {
+            applyAttributes(for: markdown)
+        } else {
+            attributedText = MarkdownHighlighter.attributedString(
+                from: markdown,
+                theme: .current(compatibleWith: traitCollection)
+            )
+        }
+        isApplyingStyle = false
         if preservingSelection {
             selectedRange = clamped(selected)
         } else {
@@ -161,8 +165,22 @@ final class LiveMarkdownTextView: UITextView, UIGestureRecognizerDelegate {
     }
 
     func restylePreservingSelection() {
-        guard !applyingStyle else { return }
+        guard !isApplyingStyle else { return }
         applyMarkdown(plainMarkdown, preservingSelection: true)
+    }
+
+    private func applyAttributes(for markdown: String) {
+        let highlighted = MarkdownHighlighter.attributedString(
+            from: markdown,
+            theme: .current(compatibleWith: traitCollection)
+        )
+        let full = NSRange(location: 0, length: textStorage.length)
+        textStorage.beginEditing()
+        textStorage.setAttributes([:], range: full)
+        highlighted.enumerateAttributes(in: NSRange(location: 0, length: highlighted.length), options: []) { attributes, range, _ in
+            textStorage.setAttributes(attributes, range: range)
+        }
+        textStorage.endEditing()
     }
 
     func resetTypingAttributes() {
