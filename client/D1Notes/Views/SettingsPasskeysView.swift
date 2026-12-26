@@ -218,8 +218,9 @@ private struct PasskeyRow: View {
                 Text(passkey.displayName)
                     .font(.body)
                 Text(metadata)
-                    .font(.subheadline)
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .lineLimit(2)
             }
             Spacer(minLength: 8)
             Menu {

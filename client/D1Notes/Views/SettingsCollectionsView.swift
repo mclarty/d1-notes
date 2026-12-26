@@ -15,16 +15,26 @@ struct EditCollectionView: View {
     var body: some View {
         Form {
             Section {
-                TextField("Name", text: $name)
-                    .textInputAutocapitalization(.words)
-                    .accessibilityIdentifier("collection-name")
-                TextField("Slug", text: $slug)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .accessibilityIdentifier("collection-slug")
-                TextField("Description", text: $description, axis: .vertical)
-                    .lineLimit(2...4)
-                    .accessibilityIdentifier("collection-description")
+                LabeledContent("Name") {
+                    TextField("Required", text: $name)
+                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.words)
+                        .accessibilityIdentifier("collection-name")
+                }
+                LabeledContent("Slug") {
+                    TextField("blog", text: $slug)
+                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("collection-slug")
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Description")
+                        .foregroundStyle(.secondary)
+                    TextField("Optional description", text: $description, axis: .vertical)
+                        .lineLimit(2...4)
+                        .accessibilityIdentifier("collection-description")
+                }
             } header: {
                 Text("Details")
             } footer: {
@@ -99,14 +109,24 @@ struct NewCollectionView: View {
     var body: some View {
         Form {
             Section {
-                TextField("Name", text: $name)
-                    .textInputAutocapitalization(.words)
-                    .accessibilityIdentifier("new-collection-name")
-                TextField("Slug", text: $slug)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                TextField("Description", text: $description, axis: .vertical)
-                    .lineLimit(2...4)
+                LabeledContent("Name") {
+                    TextField("Required", text: $name)
+                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.words)
+                        .accessibilityIdentifier("new-collection-name")
+                }
+                LabeledContent("Slug") {
+                    TextField("Optional", text: $slug)
+                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Description")
+                        .foregroundStyle(.secondary)
+                    TextField("Optional description", text: $description, axis: .vertical)
+                        .lineLimit(2...4)
+                }
             } header: {
                 Text("Details")
             } footer: {

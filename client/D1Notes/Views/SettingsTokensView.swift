@@ -128,19 +128,21 @@ struct TokenSettingsRow: View {
                 Button("Revoke", role: .destructive, action: onRevoke)
                     .buttonStyle(.borderless)
                     .accessibilityIdentifier("revoke-token-\(token.id)")
+                    .accessibilityLabel("Revoke \(token.name)")
             } else if let badge = presentation.badgeTitle {
                 StatusCapsule(title: badge, tint: .secondary)
                     .accessibilityIdentifier("revoked-token-\(token.id)")
+                    .accessibilityLabel("\(badge) \(token.name)")
             }
         }
         .padding(.vertical, 4)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if presentation.showsRevokeAction {
                 Button("Revoke", role: .destructive, action: onRevoke)
+                    .accessibilityLabel("Revoke \(token.name)")
             }
         }
         .accessibilityIdentifier("token-row-\(token.id)")
-        .accessibilityElement(children: .contain)
     }
 }
 

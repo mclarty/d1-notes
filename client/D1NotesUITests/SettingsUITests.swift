@@ -22,7 +22,10 @@ final class SettingsUITests: XCTestCase {
 
         element("settings-collection-blog").tap()
         XCTAssertTrue(element("edit-collection").waitForExistence(timeout: 5))
-        XCTAssertTrue(app.textFields["collection-name"].waitForExistence(timeout: 5) || app.textFields["Name"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Name"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Slug"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Description"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["collection-name"].waitForExistence(timeout: 5) || app.textFields["Required"].waitForExistence(timeout: 2) || app.textFields["Blog"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.switches["Public subdomain"].waitForExistence(timeout: 5) || app.switches["collection-public"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 5) || app.buttons["collection-save"].waitForExistence(timeout: 2))
     }
@@ -33,7 +36,8 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(element("settings-new-collection").waitForExistence(timeout: 5))
         element("settings-new-collection").tap()
         XCTAssertTrue(element("new-collection").waitForExistence(timeout: 5) || app.navigationBars["New Collection"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.textFields["new-collection-name"].waitForExistence(timeout: 5) || app.textFields["Name"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Name"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["new-collection-name"].waitForExistence(timeout: 5) || app.textFields["Required"].waitForExistence(timeout: 2))
     }
 
     func testPasskeysUseMenuInsteadOfInlineRenameDelete() throws {
@@ -56,14 +60,14 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(element("api-tokens-settings").waitForExistence(timeout: 5) || app.navigationBars["API Tokens"].waitForExistence(timeout: 5))
 
         XCTAssertTrue(app.staticTexts["Grok CIA Bookkeeper"].waitForExistence(timeout: 5))
-        XCTAssertTrue(element("revoke-token-token-cia").waitForExistence(timeout: 5) || app.buttons["Revoke"].waitForExistence(timeout: 2))
+        XCTAssertTrue(revokeButton(for: "Grok CIA Bookkeeper").waitForExistence(timeout: 5))
 
         XCTAssertTrue(app.staticTexts["Grok Paper Trail"].waitForExistence(timeout: 5))
-        XCTAssertTrue(element("revoked-token-token-paper-trail").waitForExistence(timeout: 5) || app.staticTexts["Revoked"].waitForExistence(timeout: 2))
-        XCTAssertFalse(element("revoke-token-token-paper-trail").exists, "A revoked token should not offer Revoke")
+        XCTAssertTrue(app.staticTexts["Revoked"].waitForExistence(timeout: 5) || app.staticTexts["Revoked Grok Paper Trail"].waitForExistence(timeout: 2))
+        XCTAssertFalse(revokeButton(for: "Grok Paper Trail").exists, "A revoked token should not offer Revoke")
 
         XCTAssertTrue(app.staticTexts["Notes reader"].waitForExistence(timeout: 5))
-        XCTAssertTrue(element("revoke-token-token-reader").waitForExistence(timeout: 5))
+        XCTAssertTrue(revokeButton(for: "Notes reader").waitForExistence(timeout: 5))
 
         XCTAssertFalse(app.textFields["Token name"].exists, "Token creation should live in a sheet, not inline above the list")
         element("new-token").tap()
@@ -78,11 +82,11 @@ final class SettingsUITests: XCTestCase {
         scrollTo("settings-api-tokens")
         XCTAssertTrue(element("settings-api-tokens").waitForExistence(timeout: 5))
         element("settings-api-tokens").tap()
-        XCTAssertTrue(element("revoke-token-token-reader").waitForExistence(timeout: 5))
-        element("revoke-token-token-reader").tap()
+        XCTAssertTrue(revokeButton(for: "Notes reader").waitForExistence(timeout: 5))
+        revokeButton(for: "Notes reader").tap()
         XCTAssertTrue(app.buttons["Revoke Token"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(element("revoke-token-token-reader").waitForExistence(timeout: 5))
+        XCTAssertTrue(revokeButton(for: "Notes reader").waitForExistence(timeout: 5))
     }
 
     private func openSettings() {
@@ -119,6 +123,12 @@ final class SettingsUITests: XCTestCase {
         if showSidebar.waitForExistence(timeout: 3) {
             showSidebar.tap()
         }
+    }
+
+    private func revokeButton(for tokenName: String) -> XCUIElement {
+        let labeled = app.buttons["Revoke \(tokenName)"]
+        if labeled.exists { return labeled }
+        return app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", "Revoke \(tokenName)", "revoke-token-\(tokenName)")).firstMatch
     }
 
     private func element(_ identifier: String) -> XCUIElement {
