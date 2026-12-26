@@ -66,7 +66,7 @@ The Worker never receives the plaintext master key.
 
 ## Feature parity
 
-The app covers passkey sign-in, recovery unlock, collections, notes, Markdown edit/preview, tags, search, pagination, encrypted attachments from Photos or Files, public sharing, Markdown copy / Share Sheet / AirPrint, API tokens, instance settings, and enrollment invites.
+The app covers passkey sign-in, recovery unlock, collections, notes, a live rich Markdown editor, tags, search, pagination, encrypted attachments from Photos or Files, public sharing, Markdown copy / Share Sheet / AirPrint, API tokens, instance settings, and enrollment invites.
 
 Collection delete is not exposed because the Worker API does not provide it.
 
@@ -77,7 +77,7 @@ cd client
 xcodebuild test -scheme D1Notes -destination 'platform=iOS Simulator,name=iPhone 16' -quiet
 ```
 
-`D1NotesTests` decrypts fixtures produced by the PWA WebCrypto helpers, including collection DEK wraps, recovery-passphrase wraps, enrollment blobs, and KEM note envelopes. `D1NotesUITests` launches with `-UITesting` and checks compact iPhone drilldown: collections to the notes list, notes to the editor, and New Note from the list.
+`D1NotesTests` decrypts fixtures produced by the PWA WebCrypto helpers, including collection DEK wraps, recovery-passphrase wraps, enrollment blobs, and KEM note envelopes, and covers the live Markdown highlighter. `D1NotesUITests` launches with `-UITesting` and checks compact iPhone drilldown, the single live Markdown editor with no Edit/Preview tabs, and saving note edits.
 
 ## Publishing
 
