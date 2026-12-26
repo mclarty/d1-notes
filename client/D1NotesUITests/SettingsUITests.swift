@@ -14,6 +14,7 @@ final class SettingsUITests: XCTestCase {
     func testSettingsCollectionsUseDrillDownEditor() throws {
         openSettings()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        scrollTo("settings-collection-blog")
         XCTAssertTrue(element("settings-collection-blog").waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Blog"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Public writing."].waitForExistence(timeout: 5))
@@ -28,6 +29,7 @@ final class SettingsUITests: XCTestCase {
 
     func testNewCollectionScreenHasLabeledFields() throws {
         openSettings()
+        scrollTo("settings-new-collection")
         XCTAssertTrue(element("settings-new-collection").waitForExistence(timeout: 5))
         element("settings-new-collection").tap()
         XCTAssertTrue(element("new-collection").waitForExistence(timeout: 5) || app.navigationBars["New Collection"].waitForExistence(timeout: 5))
@@ -36,6 +38,7 @@ final class SettingsUITests: XCTestCase {
 
     func testPasskeysUseMenuInsteadOfInlineRenameDelete() throws {
         openSettings()
+        scrollTo("settings-passkeys")
         XCTAssertTrue(element("settings-passkeys").waitForExistence(timeout: 5))
         element("settings-passkeys").tap()
         XCTAssertTrue(element("passkeys-settings").waitForExistence(timeout: 5) || app.navigationBars["Passkeys"].waitForExistence(timeout: 5))
@@ -47,6 +50,7 @@ final class SettingsUITests: XCTestCase {
 
     func testAPITokensShowRevokeForActiveTokensAndBadgeForRevoked() throws {
         openSettings()
+        scrollTo("settings-api-tokens")
         XCTAssertTrue(element("settings-api-tokens").waitForExistence(timeout: 5))
         element("settings-api-tokens").tap()
         XCTAssertTrue(element("api-tokens-settings").waitForExistence(timeout: 5) || app.navigationBars["API Tokens"].waitForExistence(timeout: 5))
@@ -71,6 +75,8 @@ final class SettingsUITests: XCTestCase {
 
     func testRevokingActiveTokenShowsConfirmation() throws {
         openSettings()
+        scrollTo("settings-api-tokens")
+        XCTAssertTrue(element("settings-api-tokens").waitForExistence(timeout: 5))
         element("settings-api-tokens").tap()
         XCTAssertTrue(element("revoke-token-token-reader").waitForExistence(timeout: 5))
         element("revoke-token-token-reader").tap()
@@ -89,6 +95,20 @@ final class SettingsUITests: XCTestCase {
             XCTFail("Settings button should be visible")
         }
         XCTAssertTrue(element("settings-root").waitForExistence(timeout: 5) || app.navigationBars["Settings"].waitForExistence(timeout: 5))
+    }
+
+    private func scrollTo(_ identifier: String, attempts: Int = 8) {
+        let target = element(identifier)
+        if target.waitForExistence(timeout: 1), target.isHittable { return }
+        let scroller = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.tables.firstMatch
+        for _ in 0..<attempts {
+            if target.exists && target.isHittable { return }
+            if scroller.exists {
+                scroller.swipeUp()
+            } else {
+                app.swipeUp()
+            }
+        }
     }
 
     private func revealSidebarIfNeeded() {

@@ -67,7 +67,13 @@ struct NoteEditorView: View {
                         Section {
                             LabeledContent("Created", value: Formatting.relative(note.createdAt))
                             LabeledContent("Updated", value: Formatting.relative(note.updatedAt))
-                            LabeledContent("Status", value: saveLabel.isEmpty ? "Up to date" : saveLabel)
+                        }
+                    }
+                    if !saveLabel.isEmpty {
+                        Section {
+                            Text(saveLabel)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("save-status")
                         }
                     }
                     if !model.status.isEmpty {
