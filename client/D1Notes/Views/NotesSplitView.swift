@@ -230,6 +230,7 @@ struct NoteListView: View {
                     NoteRowView(note: note, dateFormat: model.dateFormat)
                 }
                 .foregroundStyle(.primary)
+                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("note-\(note.id)")
             }
         }
@@ -244,6 +245,7 @@ struct NoteListView: View {
             ForEach(model.pagedNotes) { note in
                 NoteRowView(note: note, dateFormat: model.dateFormat)
                     .tag(note.id)
+                    .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("note-\(note.id)")
             }
         }

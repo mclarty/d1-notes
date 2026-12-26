@@ -23,9 +23,22 @@ final class NotesNavigationUITests: XCTestCase {
 
     private func dismissSidebarOverlayIfNeeded() {
         let hideSidebar = app.buttons["Hide Sidebar"].firstMatch
-        if hideSidebar.exists {
+        if hideSidebar.exists && hideSidebar.isHittable {
             hideSidebar.tap()
         }
+    }
+
+    private func tapHittableNewNote() {
+        let buttons = app.buttons.matching(identifier: "new-note")
+        XCTAssertTrue(buttons.firstMatch.waitForExistence(timeout: 5), "Notes list should offer New Note")
+        for index in 0..<buttons.count {
+            let button = buttons.element(boundBy: index)
+            if button.isHittable {
+                button.tap()
+                return
+            }
+        }
+        XCTFail("No hittable New Note button")
     }
 
     func testTappingCollectionPushesNotesListAndNotePushesEditor() throws {
@@ -46,7 +59,7 @@ final class NotesNavigationUITests: XCTestCase {
         }
         XCTAssertTrue(app.staticTexts["Coffee receipt"].waitForExistence(timeout: 5))
 
-        element("note-note-receipt").tap()
+        app.staticTexts["Coffee receipt"].tap()
         XCTAssertTrue(element("note-editor").waitForExistence(timeout: 5), "Tapping a note should show the editor")
         XCTAssertTrue(app.textFields.element(boundBy: 0).waitForExistence(timeout: 5))
         XCTAssertEqual(app.textFields.element(boundBy: 0).value as? String, "Coffee receipt")
@@ -98,9 +111,7 @@ final class NotesNavigationUITests: XCTestCase {
         dismissSidebarOverlayIfNeeded()
 
         XCTAssertTrue(element("notes-list").waitForExistence(timeout: 5))
-        let newNote = app.buttons["new-note"].firstMatch
-        XCTAssertTrue(newNote.waitForExistence(timeout: 5), "Notes list should offer New Note")
-        newNote.tap()
+        tapHittableNewNote()
 
         XCTAssertTrue(element("note-editor").waitForExistence(timeout: 5), "Creating a note should open the editor")
         XCTAssertTrue(app.textFields["Title"].waitForExistence(timeout: 5) || app.textFields.element(boundBy: 0).waitForExistence(timeout: 5))
