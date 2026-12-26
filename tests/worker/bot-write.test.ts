@@ -27,7 +27,7 @@ describe("bot write encrypts before D1 storage", () => {
       .bind(await hashApiToken(token), now)
       .run();
 
-    const response = await exports.default.fetch("https://notes.mclarty.me/api/v1/notes", {
+    const response = await exports.default.fetch("https://notes.example.com/api/v1/notes", {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify({

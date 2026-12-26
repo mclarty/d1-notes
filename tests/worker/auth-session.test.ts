@@ -8,7 +8,7 @@ async function seedOwnerAndSession() {
   const now = Date.now();
   await env.DB.prepare(
     `INSERT INTO owner (id, display_name, webauthn_user_id, master_public_key, recovery_wrapped_private_key, created_at)
-     VALUES ('owner', 'Nick', 'dXNlcg', 'cHVibGlj', '{}', ?)`,
+     VALUES ('owner', 'Ada', 'dXNlcg', 'cHVibGlj', '{}', ?)`,
   )
     .bind(now)
     .run();
@@ -27,41 +27,41 @@ describe("passkey session handling", () => {
   });
 
   it("reports setup status on a fresh database", async () => {
-    const response = await exports.default.fetch("https://notes.mclarty.me/api/setup/status");
+    const response = await exports.default.fetch("https://notes.example.com/api/setup/status");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ needsSetup: true, displayName: null, masterPublicKey: null });
+    expect(await response.json()).toMatchObject({ needsSetup: true, displayName: null, masterPublicKey: null, appName: "D1 Notes" });
   });
 
   it("issues registration options before setup", async () => {
-    const response = await exports.default.fetch("https://notes.mclarty.me/api/setup/register/options", {
+    const response = await exports.default.fetch("https://notes.example.com/api/setup/register/options", {
       method: "POST",
-      headers: { "content-type": "application/json", origin: "https://notes.mclarty.me" },
-      body: JSON.stringify({ displayName: "Nick" }),
+      headers: { "content-type": "application/json", origin: "https://notes.example.com" },
+      body: JSON.stringify({ displayName: "Ada" }),
     });
     expect(response.status).toBe(200);
     const body = await response.json<{ challengeId: string; options: { challenge: string; rp: { id: string } } }>();
     expect(body.challengeId).toBeTruthy();
     expect(body.options.challenge).toBeTruthy();
-    expect(body.options.rp.id).toBe("notes.mclarty.me");
+    expect(body.options.rp.id).toBe("notes.example.com");
   });
 
   it("rejects private API access without a session cookie", async () => {
-    const response = await exports.default.fetch("https://notes.mclarty.me/api/notes");
+    const response = await exports.default.fetch("https://notes.example.com/api/notes");
     expect(response.status).toBe(401);
   });
 
   it("accepts a valid HttpOnly session cookie and logout clears it", async () => {
     const token = await seedOwnerAndSession();
-    const authed = await exports.default.fetch("https://notes.mclarty.me/api/notes", {
+    const authed = await exports.default.fetch("https://notes.example.com/api/notes", {
       headers: { cookie: `d1notes_session=${token}` },
     });
     expect(authed.status).toBe(200);
 
-    const logout = await exports.default.fetch("https://notes.mclarty.me/api/auth/logout", {
+    const logout = await exports.default.fetch("https://notes.example.com/api/auth/logout", {
       method: "POST",
       headers: {
         cookie: `d1notes_session=${token}`,
-        origin: "https://notes.mclarty.me",
+        origin: "https://notes.example.com",
         "content-type": "application/json",
       },
       body: "{}",
@@ -69,7 +69,7 @@ describe("passkey session handling", () => {
     expect(logout.status).toBe(200);
     expect(logout.headers.get("set-cookie") || "").toContain("Max-Age=0");
 
-    const after = await exports.default.fetch("https://notes.mclarty.me/api/notes", {
+    const after = await exports.default.fetch("https://notes.example.com/api/notes", {
       headers: { cookie: `d1notes_session=${token}` },
     });
     expect(after.status).toBe(401);

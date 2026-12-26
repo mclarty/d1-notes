@@ -4,7 +4,7 @@ import { attachmentMarkdown, isSafeEditorHref, parseAttachmentHref } from "../..
 describe("attachment markdown helpers", () => {
   it("parses private attachment links used by migrated notes", () => {
     expect(parseAttachmentHref("/api/attachments/abc123")).toEqual({ id: "abc123" });
-    expect(parseAttachmentHref("https://notes.mclarty.me/api/attachments/receipt-9")).toEqual({ id: "receipt-9" });
+    expect(parseAttachmentHref("https://notes.example.com/api/attachments/receipt-9")).toEqual({ id: "receipt-9" });
     expect(parseAttachmentHref("https://example.com/file.pdf")).toBeNull();
   });
 

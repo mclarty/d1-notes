@@ -1,5 +1,6 @@
 import { formatIso8601, formatUtcIsoDate } from "../shared/dates";
 import { html } from "./http";
+import { readInstanceSettings } from "./settings";
 
 interface PublicNoteRow {
   note_id: string;
@@ -93,9 +94,10 @@ export async function renderPublicNote(env: Env, request: Request, shortSlug: st
   }
   const url = new URL(request.url);
   const canonical = `${url.origin}/${note.short_slug}`;
+  const settings = await readInstanceSettings(env);
   const body = `
     <header>
-      <div class="brand">${escapeHtml(collection?.name || "D1 Notes")}</div>
+      <div class="brand">${escapeHtml(collection?.name || settings.appName)}</div>
       <h1>${escapeHtml(note.title)}</h1>
       <p class="meta"><time datetime="${escapeHtml(formatIso8601(note.published_at))}" title="${escapeHtml(formatIso8601(note.published_at))}">${escapeHtml(formatUtcIsoDate(note.published_at))}</time></p>
     </header>
@@ -106,7 +108,7 @@ export async function renderPublicNote(env: Env, request: Request, shortSlug: st
       description: note.excerpt || note.title,
       canonical,
       body,
-      siteName: collection?.name || "D1 Notes",
+      siteName: collection?.name || settings.appName,
     }),
     200,
     { "cache-control": "public, max-age=60" },
@@ -127,9 +129,10 @@ export async function renderCollectionHome(env: Env, request: Request, slug: str
     )
     .join("");
   const url = new URL(request.url);
+  const settings = await readInstanceSettings(env);
   const body = `
     <header>
-      <div class="brand">D1 Notes</div>
+      <div class="brand">${escapeHtml(settings.appName)}</div>
       <h1>${escapeHtml(collection.name)}</h1>
       <p class="meta">${escapeHtml(collection.description || "")}</p>
     </header>

@@ -2,6 +2,7 @@ import "./styles.css";
 import "highlight.js/styles/github-dark.css";
 import MiniSearch from "minisearch";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
+import { renderSVG } from "uqr";
 import { api } from "./api";
 import { cacheNotes, idbDraftStore, kvGet, kvSet, putCachedNote, readCachedNotes, type CachedNote } from "./idb";
 import {
@@ -16,6 +17,8 @@ import {
   generateHybridKeypair,
   loadMasterSecret,
   storeMasterSecret,
+  unwrapMasterSecretFromEnrollment,
+  wrapMasterSecretForEnrollment,
   unwrapCollectionDek,
   unwrapCollectionSecret,
 } from "./keys";
@@ -38,7 +41,12 @@ import {
   type AesGcmBlob,
 } from "../shared/crypto";
 import { DEFAULT_COLLECTIONS, type NoteEnvelope, type NotePayload } from "../shared/types";
+import { DEFAULT_APP_NAME } from "../shared/config";
+import { defaultInstanceSettings, type InstanceSettings, type ThemePreference } from "../shared/instance";
+import { buildEnrollUrl, parseEnrollLocation } from "../shared/enroll";
+import { applyThemePreference, readThemePreference, THEME_STORAGE_KEY, writeThemePreference } from "./theme";
 import {
+  DATE_FORMAT_STORAGE_KEY,
   editorTimestampsHtml,
   editorTimestampsModel,
   formatCompactRelativeTime,
@@ -147,6 +155,11 @@ interface AppState {
   authenticated: boolean;
   needsSetup: boolean;
   displayName: string | null;
+  appName: string;
+  settings: InstanceSettings;
+  setupStep: number;
+  enroll: { token: string; wrapKey: string | null } | null;
+  pendingDevicePrompt: boolean;
   masterPublicKey: string | null;
   masterSecret: Uint8Array | null;
   collections: Collection[];
@@ -180,6 +193,11 @@ const state: AppState = {
   authenticated: false,
   needsSetup: false,
   displayName: null,
+  appName: DEFAULT_APP_NAME,
+  settings: defaultInstanceSettings(),
+  setupStep: 1,
+  enroll: null,
+  pendingDevicePrompt: false,
   masterPublicKey: null,
   masterSecret: null,
   collections: [],
@@ -223,6 +241,12 @@ let editorBaseline: NoteFields | null = null;
 const noteCipherKeys = new Map<string, string>();
 const autosave = createDebouncedTask(() => persistPendingDraft(), 1000);
 let dateFormat: DateFormatPreference = readDateFormatPreference(typeof localStorage === "undefined" ? null : localStorage);
+let themePreference: ThemePreference = readThemePreference(typeof localStorage === "undefined" ? null : localStorage);
+applyThemePreference(themePreference);
+
+function appTitle(): string {
+  return state.appName || DEFAULT_APP_NAME;
+}
 let timestampTicker: number | null = null;
 let exportMenu = createExportMenuState();
 let exportStatusTimer: number | null = null;
@@ -272,17 +296,30 @@ async function boot() {
   bindSwipeBack();
   bindMobileLayoutResize();
   startTimestampTicker();
+  state.enroll = parseEnrollLocation(location);
   try {
-    const session = await api<{ authenticated: boolean; needsSetup: boolean; displayName: string | null; masterPublicKey: string | null }>(
-      "/api/auth/session",
-    );
+    const session = await api<{
+      authenticated: boolean;
+      needsSetup: boolean;
+      displayName: string | null;
+      masterPublicKey: string | null;
+      appName?: string;
+      settings?: InstanceSettings;
+    }>("/api/auth/session");
     state.authenticated = session.authenticated;
     state.needsSetup = session.needsSetup;
     state.displayName = session.displayName;
     state.masterPublicKey = session.masterPublicKey;
+    if (session.settings) applyInstanceSettings(session.settings);
+    else if (session.appName) state.appName = session.appName;
   } catch (err) {
     if (await tryOfflineBoot()) return;
     throw err;
+  }
+  document.title = appTitle();
+  if (state.enroll) {
+    render();
+    return;
   }
   if (state.authenticated) {
     state.masterSecret = await loadMasterSecret();
@@ -585,6 +622,21 @@ function startTimestampTicker() {
   }, 30_000);
 }
 
+function applyInstanceSettings(settings: InstanceSettings, overwriteLocal = false) {
+  state.settings = settings;
+  state.appName = settings.appName || DEFAULT_APP_NAME;
+  if (settings.displayName) state.displayName = settings.displayName;
+  const storage = typeof localStorage === "undefined" ? null : localStorage;
+  if (overwriteLocal || !storage?.getItem(DATE_FORMAT_STORAGE_KEY)) {
+    dateFormat = writeDateFormatPreference(settings.dateFormat, storage);
+  }
+  if (overwriteLocal || !storage?.getItem(THEME_STORAGE_KEY)) {
+    themePreference = writeThemePreference(settings.theme, storage);
+  } else {
+    applyThemePreference(themePreference);
+  }
+}
+
 function render() {
   if (
     !hydratingEditor &&
@@ -592,6 +644,10 @@ function render() {
     (document.querySelector("#noteTitle") || document.querySelector("#noteTags") || document.querySelector("#noteSlug") || document.querySelector("#noteEditor"))
   ) {
     syncDraftFromDom();
+  }
+  if (state.enroll) {
+    void destroyNoteEditor();
+    return renderEnroll();
   }
   if (state.needsSetup) {
     void destroyNoteEditor();
@@ -604,6 +660,10 @@ function render() {
   if (!state.masterSecret) {
     void destroyNoteEditor();
     return renderUnlock();
+  }
+  if (state.pendingDevicePrompt) {
+    void destroyNoteEditor();
+    return renderDevicePrompt();
   }
   if (state.view === "settings") {
     void destroyNoteEditor();
@@ -620,53 +680,147 @@ function render() {
   renderApp();
 }
 
+const setupDraft = {
+  appName: DEFAULT_APP_NAME,
+  displayName: "",
+  dateFormat: "iso" as DateFormatPreference,
+  theme: "system" as ThemePreference,
+  publicNotesEnabled: true,
+  defaultCollectionName: "Notes",
+  passkeyName: "This device",
+};
+
 function renderSetup() {
+  const step = state.setupStep;
   root.innerHTML = `
     <main class="auth-shell">
       <form class="auth-card" id="setupForm">
-        <p class="eyebrow">D1 Notes</p>
-        <h1>Create your vault</h1>
-        <p>First-run setup registers your passkey, generates a post-quantum master key in this browser, and wraps a recovery copy with a passphrase.</p>
-        <label>Display name <input id="displayName" name="displayName" value="Nick" autocomplete="username" /></label>
+        <p class="eyebrow">${escapeHtml(setupDraft.appName || appTitle())}</p>
+        <div class="setup-steps" aria-hidden="true">
+          <span class="${step >= 1 ? "active" : ""}"></span>
+          <span class="${step >= 2 ? "active" : ""}"></span>
+          <span class="${step >= 3 ? "active" : ""}"></span>
+        </div>
+        ${
+          step === 1
+            ? `<h1>Name this instance</h1>
+        <p>These labels stay on your Worker. You can change them later in Settings.</p>
+        <label>Instance title <input id="appName" name="appName" value="${escapeAttr(setupDraft.appName)}" /></label>
+        <label>Your display name <input id="displayName" name="displayName" value="${escapeAttr(setupDraft.displayName)}" autocomplete="username" /></label>`
+            : step === 2
+              ? `<h1>Choose defaults</h1>
+        <p>Match the notes app to how you already work.</p>
+        <label>Date format
+          <select id="setupDateFormat">
+            <option value="iso" ${setupDraft.dateFormat === "iso" ? "selected" : ""}>YYYY-MM-DD</option>
+            <option value="locale" ${setupDraft.dateFormat === "locale" ? "selected" : ""}>Locale short date</option>
+          </select>
+        </label>
+        <label>Theme
+          <select id="setupTheme">
+            <option value="system" ${setupDraft.theme === "system" ? "selected" : ""}>System</option>
+            <option value="light" ${setupDraft.theme === "light" ? "selected" : ""}>Light</option>
+            <option value="dark" ${setupDraft.theme === "dark" ? "selected" : ""}>Dark</option>
+          </select>
+        </label>
+        <label>Default collection name <input id="defaultCollectionName" value="${escapeAttr(setupDraft.defaultCollectionName)}" /></label>
+        <label><input id="publicNotesEnabled" type="checkbox" ${setupDraft.publicNotesEnabled ? "checked" : ""} /> Allow public notes and collection sites</label>`
+              : `<h1>Create your vault</h1>
+        <p>This registers a passkey, generates a post-quantum master key in this browser, and wraps a recovery copy with a passphrase.</p>
+        <label>Passkey device label <input id="passkeyName" value="${escapeAttr(setupDraft.passkeyName)}" /></label>
         <label>Recovery passphrase <input id="passphrase" name="passphrase" type="password" autocomplete="new-password" /></label>
-        <label>Confirm passphrase <input id="passphrase2" name="passphrase2" type="password" autocomplete="new-password" /></label>
-        <button id="setupBtn" class="primary" type="submit">Create passkey and vault</button>
+        <label>Confirm passphrase <input id="passphrase2" name="passphrase2" type="password" autocomplete="new-password" /></label>`
+        }
+        <div class="setup-actions">
+          ${step > 1 ? `<button id="setupBack" class="ghost" type="button">Back</button>` : ""}
+          <button id="setupBtn" class="primary" type="submit">${step < 3 ? "Continue" : "Create passkey and vault"}</button>
+        </div>
         <p class="status" role="alert">${state.status}</p>
       </form>
     </main>`;
+  document.querySelector("#setupBack")?.addEventListener("click", () => {
+    captureSetupDraft();
+    state.setupStep = Math.max(1, state.setupStep - 1);
+    state.status = "";
+    render();
+  });
   document.querySelector("#setupForm")?.addEventListener("submit", (event) => {
     event.preventDefault();
+    captureSetupDraft();
+    if (state.setupStep === 1) {
+      if (!setupDraft.appName.trim()) return setStatus("Enter an instance title.");
+      if (!setupDraft.displayName.trim()) return setStatus("Enter a display name.");
+      state.setupStep = 2;
+      state.status = "";
+      render();
+      return;
+    }
+    if (state.setupStep === 2) {
+      if (!setupDraft.defaultCollectionName.trim()) return setStatus("Enter a default collection name.");
+      state.setupStep = 3;
+      state.status = "";
+      render();
+      return;
+    }
     void runSetup();
   });
 }
 
+function captureSetupDraft() {
+  const appName = document.querySelector("#appName") as HTMLInputElement | null;
+  const displayName = document.querySelector("#displayName") as HTMLInputElement | null;
+  const date = document.querySelector("#setupDateFormat") as HTMLSelectElement | null;
+  const theme = document.querySelector("#setupTheme") as HTMLSelectElement | null;
+  const collection = document.querySelector("#defaultCollectionName") as HTMLInputElement | null;
+  const publicNotes = document.querySelector("#publicNotesEnabled") as HTMLInputElement | null;
+  const passkeyName = document.querySelector("#passkeyName") as HTMLInputElement | null;
+  if (appName) setupDraft.appName = appName.value.trim() || DEFAULT_APP_NAME;
+  if (displayName) setupDraft.displayName = displayName.value.trim();
+  if (date) setupDraft.dateFormat = date.value === "locale" ? "locale" : "iso";
+  if (theme) setupDraft.theme = theme.value === "light" || theme.value === "dark" ? theme.value : "system";
+  if (collection) setupDraft.defaultCollectionName = collection.value.trim() || "Notes";
+  if (publicNotes) setupDraft.publicNotesEnabled = publicNotes.checked;
+  if (passkeyName) setupDraft.passkeyName = passkeyName.value.trim() || "This device";
+}
+
 async function runSetup() {
-  const displayName = (document.querySelector("#displayName") as HTMLInputElement).value.trim() || "Nick";
+  captureSetupDraft();
+  const displayName = setupDraft.displayName.trim();
   const passphrase = (document.querySelector("#passphrase") as HTMLInputElement).value;
   const confirm = (document.querySelector("#passphrase2") as HTMLInputElement).value;
+  if (!displayName) return setStatus("Enter a display name.");
   if (passphrase.length < 12) return setStatus("Use a recovery passphrase of at least 12 characters.");
   if (passphrase !== confirm) return setStatus("Passphrases do not match.");
   try {
     setStatus("Waiting for passkey…");
     const { challengeId, options } = await api<{ challengeId: string; options: unknown }>("/api/setup/register/options", {
       method: "POST",
-      body: JSON.stringify({ displayName }),
+      body: JSON.stringify({ displayName, appName: setupDraft.appName }),
     });
     const attestation = await startRegistration({ optionsJSON: options as never });
     const master = generateHybridKeypair();
     const wrapped = await wrapPrivateKeyWithPassphrase(master.secretKey, passphrase);
-    await api("/api/setup/complete", {
+    const completed = await api<{ settings: InstanceSettings }>("/api/setup/complete", {
       method: "POST",
       body: JSON.stringify({
         challengeId,
         attestation,
         masterPublicKey: encodePublicKey(master.publicKey),
         recoveryWrappedPrivateKey: wrapped,
-        passkeyName: "Primary passkey",
+        passkeyName: setupDraft.passkeyName,
+        settings: {
+          appName: setupDraft.appName,
+          displayName,
+          dateFormat: setupDraft.dateFormat,
+          theme: setupDraft.theme,
+          publicNotesEnabled: setupDraft.publicNotesEnabled,
+          defaultCollectionName: setupDraft.defaultCollectionName,
+        },
       }),
     });
     await storeMasterSecret(master.secretKey);
     downloadRecovery(master.secretKey, wrapped);
+    applyInstanceSettings(completed.settings, true);
     state.authenticated = true;
     state.needsSetup = false;
     state.masterSecret = master.secretKey;
@@ -674,6 +828,7 @@ async function runSetup() {
     await seedDefaultCollections(master.publicKey, master.secretKey);
     await maybeStorePrf(attestation.id, master.secretKey);
     await loadWorkspace();
+    state.pendingDevicePrompt = true;
     state.status = "";
     render();
   } catch (err) {
@@ -682,6 +837,7 @@ async function runSetup() {
 }
 
 async function seedDefaultCollections(masterPublic: Uint8Array, masterSecret: Uint8Array) {
+  const publicNotesEnabled = setupDraft.publicNotesEnabled;
   for (const item of DEFAULT_COLLECTIONS) {
     const keys = await createCollectionKeys(masterPublic);
     await api("/api/collections", {
@@ -690,7 +846,7 @@ async function seedDefaultCollections(masterPublic: Uint8Array, masterSecret: Ui
         name: item.name,
         slug: item.slug,
         description: item.description,
-        publicEnabled: item.slug === "blog",
+        publicEnabled: publicNotesEnabled && item.slug === "blog",
         wrappedDek: keys.wrappedDek,
         publicKey: keys.publicKey,
         wrappedPrivateKey: keys.wrappedPrivateKey,
@@ -698,11 +854,24 @@ async function seedDefaultCollections(masterPublic: Uint8Array, masterSecret: Ui
     });
     void masterSecret;
   }
+  const defaultName = setupDraft.defaultCollectionName.trim();
+  if (defaultName && !DEFAULT_COLLECTIONS.some((item) => item.name.toLowerCase() === defaultName.toLowerCase())) {
+    const keys = await createCollectionKeys(masterPublic);
+    await api("/api/collections", {
+      method: "POST",
+      body: JSON.stringify({
+        name: defaultName,
+        wrappedDek: keys.wrappedDek,
+        publicKey: keys.publicKey,
+        wrappedPrivateKey: keys.wrappedPrivateKey,
+      }),
+    });
+  }
 }
 
 function downloadRecovery(secretKey: Uint8Array, wrapped: PassphraseWrap) {
   const blob = new Blob(
-    [JSON.stringify({ app: "D1 Notes", secretKey: encodeSecretKey(secretKey), wrapped }, null, 2)],
+    [JSON.stringify({ app: appTitle(), secretKey: encodeSecretKey(secretKey), wrapped }, null, 2)],
     { type: "application/json" },
   );
   const url = URL.createObjectURL(blob);
@@ -717,7 +886,7 @@ function renderLogin() {
   root.innerHTML = `
     <main class="auth-shell">
       <section class="auth-card">
-        <p class="eyebrow">D1 Notes</p>
+        <p class="eyebrow">${escapeHtml(appTitle())}</p>
         <h1>Unlock with a passkey</h1>
         <p>This vault stays on your Cloudflare account. Notes are decrypted only in your browser.</p>
         <button id="loginBtn" class="primary">Sign in with passkey</button>
@@ -788,7 +957,7 @@ function renderUnlock() {
   root.innerHTML = `
     <main class="auth-shell">
       <section class="auth-card">
-        <p class="eyebrow">D1 Notes</p>
+        <p class="eyebrow">${escapeHtml(appTitle())}</p>
         <h1>Unlock encryption keys</h1>
         <p>This device is signed in, but the master private key is not stored here yet. Enter your recovery passphrase or paste a recovery file.</p>
         <label>Recovery passphrase <input id="unlockPass" type="password" /></label>
@@ -1357,7 +1526,7 @@ function renderApp() {
         <div class="brand-row">
           <div class="brand">
             <span class="brand-mark" aria-hidden="true"></span>
-            <strong>D1 Notes</strong>
+            <strong>${escapeHtml(appTitle())}</strong>
           </div>
           <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings" title="Settings">${iconSvg("settings")}</button>
         </div>
@@ -1422,7 +1591,7 @@ function renderApp() {
     bindEditorToNote(state.selectedNoteId, currentEditorFields());
   }
   void mountCurrentNoteEditor();
-  if (state.popout) document.title = `${state.draftTitle || "Untitled"} · D1 Notes`;
+  if (state.popout) document.title = `${state.draftTitle || "Untitled"} · ${appTitle()}`;
 }
 
 function bindEditorInputs() {
@@ -1864,7 +2033,7 @@ async function persistCapturedDraft() {
     if (state.selectedNoteId === noteId) refreshEditorTimestamps();
     if (state.selectedNoteId === noteId) void rememberSelectedNote();
     notesChannel?.postMessage({ type: "note-saved", noteId: cached.id, updatedAt, source: WINDOW_ID });
-    if (state.popout && state.selectedNoteId === noteId) document.title = `${cached.title || "Untitled"} · D1 Notes`;
+    if (state.popout && state.selectedNoteId === noteId) document.title = `${cached.title || "Untitled"} · ${appTitle()}`;
   } catch (err) {
     if (isNetworkFailure(err, navigator.onLine)) {
       if (boundNoteId === targetId) {
@@ -2092,7 +2261,7 @@ function renderPrintPreview() {
         <div class="markdown print-preview-body">${renderMarkdown(preview.body)}</div>
       </article>
     </main>`;
-  document.title = `${preview.title} · D1 Notes`;
+  document.title = `${preview.title} · ${appTitle()}`;
   void preparePrintPreview();
 }
 
@@ -2406,6 +2575,30 @@ function openExternalHref(href: string) {
   window.open(href, "_blank", "noopener,noreferrer");
 }
 
+function renderDevicePrompt() {
+  root.innerHTML = `
+    <main class="auth-shell">
+      <section class="auth-card">
+        <p class="eyebrow">${escapeHtml(appTitle())}</p>
+        <h1>Add another device</h1>
+        <p>If this browser does not sync passkeys, enroll a phone or another computer now. You can also do this later in Settings.</p>
+        <div class="setup-actions">
+          <button id="addDeviceNow" class="primary">Add a device</button>
+          <button id="skipDevice" class="ghost">Skip for now</button>
+        </div>
+      </section>
+    </main>`;
+  document.querySelector("#addDeviceNow")?.addEventListener("click", () => {
+    state.pendingDevicePrompt = false;
+    state.view = "settings";
+    render();
+  });
+  document.querySelector("#skipDevice")?.addEventListener("click", () => {
+    state.pendingDevicePrompt = false;
+    render();
+  });
+}
+
 function renderSettings() {
   root.innerHTML = `
     <main class="settings">
@@ -2415,11 +2608,28 @@ function renderSettings() {
         <button id="logoutBtn" class="ghost">Log out</button>
       </header>
       <section>
+        <h2>Instance</h2>
+        <form id="instanceForm">
+          <label>Instance title <input name="appName" value="${escapeAttr(state.settings.appName)}" /></label>
+          <label>Display name <input name="displayName" value="${escapeAttr(state.displayName || "")}" /></label>
+          <label>Default collection name <input name="defaultCollectionName" value="${escapeAttr(state.settings.defaultCollectionName)}" /></label>
+          <label><input type="checkbox" name="publicNotesEnabled" ${state.settings.publicNotesEnabled ? "checked" : ""} /> Allow public notes and collection sites</label>
+          <button class="primary" type="submit">Save instance settings</button>
+        </form>
+      </section>
+      <section>
         <h2>Display</h2>
         <label>Date format
           <select id="dateFormat">
             <option value="iso" ${dateFormat === "iso" ? "selected" : ""}>YYYY-MM-DD</option>
             <option value="locale" ${dateFormat === "locale" ? "selected" : ""}>Locale short date (${escapeHtml(formatDisplayDate(Date.now(), "locale"))})</option>
+          </select>
+        </label>
+        <label>Theme
+          <select id="themePreference">
+            <option value="system" ${themePreference === "system" ? "selected" : ""}>System</option>
+            <option value="light" ${themePreference === "light" ? "selected" : ""}>Light</option>
+            <option value="dark" ${themePreference === "dark" ? "selected" : ""}>Dark</option>
           </select>
         </label>
         <p class="settings-help">Dates use your local calendar day so they do not shift across time zones.</p>
@@ -2459,8 +2669,14 @@ function renderSettings() {
         <div id="tokenList"></div>
       </section>
       <section>
-        <h2>Passkeys</h2>
-        <button id="addPasskeyBtn" class="primary">Add a passkey</button>
+        <h2>Devices / Passkeys</h2>
+        <p class="settings-help">Add a phone by scanning a QR code, or send the enrollment link to another computer. The encryption key travels only in the URL fragment, which never reaches the server.</p>
+        <label>Device label <input id="passkeyName" value="This device" /></label>
+        <div class="setup-actions">
+          <button id="addPasskeyBtn" class="primary">Add a passkey on this device</button>
+          <button id="addDeviceBtn" class="ghost">Add another device</button>
+        </div>
+        <div id="enrollInvite"></div>
         <div id="passkeyList"></div>
       </section>
       <section>
@@ -2480,6 +2696,17 @@ function renderSettings() {
     render();
   });
   document.querySelector("#addPasskeyBtn")?.addEventListener("click", () => void addPasskey());
+  document.querySelector("#addDeviceBtn")?.addEventListener("click", () => void createDeviceInvite());
+  document.querySelector("#instanceForm")?.addEventListener("submit", (event) => void saveInstanceSettings(event));
+  document.querySelector("#themePreference")?.addEventListener("change", (event) => {
+    themePreference = writeThemePreference(
+      ((event.target as HTMLSelectElement).value === "light" || (event.target as HTMLSelectElement).value === "dark"
+        ? (event.target as HTMLSelectElement).value
+        : "system") as ThemePreference,
+      localStorage,
+    );
+    void api("/api/settings", { method: "PATCH", body: JSON.stringify({ theme: themePreference }) });
+  });
   document.querySelector("#newCollection")?.addEventListener("submit", (event) => void createCollection(event));
   document.querySelectorAll(".collection-form[data-id]").forEach((form) => {
     form.addEventListener("submit", (event) => void saveCollection(event));
@@ -2490,6 +2717,7 @@ function renderSettings() {
       (event.target as HTMLSelectElement).value === "locale" ? "locale" : "iso",
       localStorage,
     );
+    void api("/api/settings", { method: "PATCH", body: JSON.stringify({ dateFormat }) });
     void refreshSettingsLists();
   });
   void refreshSettingsLists();
@@ -2514,11 +2742,66 @@ async function refreshSettingsLists() {
       });
     });
   }
-  const passkeys = await api<{ passkeys: { id: string; name: string }[] }>("/api/auth/passkeys");
+  const passkeys = await api<{
+    passkeys: { id: string; name: string | null; created_at: number; last_used_at: number | null }[];
+  }>("/api/auth/passkeys");
   const passkeyList = document.querySelector("#passkeyList");
   if (passkeyList) {
-    passkeyList.innerHTML = passkeys.passkeys.map((passkey) => `<div class="token-row">${escapeHtml(passkey.name || passkey.id)}</div>`).join("");
+    passkeyList.innerHTML = passkeys.passkeys
+      .map(
+        (passkey) => `
+        <div class="passkey-row">
+          <div>
+            <strong>${escapeHtml(passkey.name || "Passkey")}</strong>
+            <div class="passkey-meta">Added ${escapeHtml(formatDisplayDateTime(passkey.created_at, dateFormat))} · last used ${passkey.last_used_at ? escapeHtml(formatDisplayDateTime(passkey.last_used_at, dateFormat)) : "never"}</div>
+          </div>
+          <button data-rename="${escapeAttr(passkey.id)}">Rename</button>
+          <button data-delete="${escapeAttr(passkey.id)}" ${passkeys.passkeys.length <= 1 ? "disabled" : ""}>Delete</button>
+        </div>`,
+      )
+      .join("");
+    passkeyList.querySelectorAll("[data-rename]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const id = (button as HTMLElement).dataset.rename!;
+        const current = passkeys.passkeys.find((item) => item.id === id);
+        const name = prompt("Passkey name", current?.name || "Passkey")?.trim();
+        if (!name) return;
+        await api(`/api/auth/passkeys/${id}`, { method: "PATCH", body: JSON.stringify({ name }) });
+        await refreshSettingsLists();
+      });
+    });
+    passkeyList.querySelectorAll("[data-delete]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const id = (button as HTMLElement).dataset.delete!;
+        try {
+          await api(`/api/auth/passkeys/${id}`, { method: "DELETE" });
+          await refreshSettingsLists();
+        } catch (err) {
+          setStatus(err instanceof Error ? err.message : "Could not delete passkey");
+        }
+      });
+    });
   }
+}
+
+async function saveInstanceSettings(event: Event) {
+  event.preventDefault();
+  const form = event.target as HTMLFormElement;
+  const data = new FormData(form);
+  const saved = await api<{ settings: InstanceSettings }>("/api/settings", {
+    method: "PATCH",
+    body: JSON.stringify({
+      appName: data.get("appName"),
+      displayName: data.get("displayName"),
+      defaultCollectionName: data.get("defaultCollectionName"),
+      publicNotesEnabled: data.get("publicNotesEnabled") === "on",
+      dateFormat,
+      theme: themePreference,
+    }),
+  });
+  applyInstanceSettings(saved.settings, true);
+  document.title = appTitle();
+  setStatus("Instance settings saved.");
 }
 
 async function saveCollection(event: Event) {
@@ -2591,6 +2874,7 @@ async function createToken(event: Event) {
 
 async function addPasskey() {
   try {
+    const name = (document.querySelector("#passkeyName") as HTMLInputElement | null)?.value.trim() || "This device";
     const { challengeId, options } = await api<{ challengeId: string; options: unknown }>("/api/auth/register/options", {
       method: "POST",
       body: "{}",
@@ -2598,11 +2882,117 @@ async function addPasskey() {
     const attestation = await startRegistration({ optionsJSON: options as never });
     await api("/api/auth/register/verify", {
       method: "POST",
-      body: JSON.stringify({ challengeId, attestation, name: "Additional passkey" }),
+      body: JSON.stringify({ challengeId, attestation, name }),
     });
     await refreshSettingsLists();
   } catch (err) {
     setStatus(err instanceof Error ? err.message : "Could not add passkey");
+  }
+}
+
+async function createDeviceInvite() {
+  if (!state.masterSecret) return setStatus("Unlock this device before adding another.");
+  try {
+    const wrapKey = randomBytes(32);
+    const wrappedMasterKey = await wrapMasterSecretForEnrollment(state.masterSecret, wrapKey);
+    const created = await api<{ id: string; token: string; expiresAt: number }>("/api/auth/enrollments", {
+      method: "POST",
+      body: JSON.stringify({ wrappedMasterKey }),
+    });
+    const wrapKeyB64 = bytesToBase64Url(wrapKey);
+    const link = buildEnrollUrl(location.origin, created.token, wrapKeyB64);
+    const qr = renderSVG(link, { pixelSize: 6, border: 2, whiteColor: "#ffffff", blackColor: "#1c1916" });
+    const box = document.querySelector("#enrollInvite");
+    if (box) {
+      box.innerHTML = `
+        <div class="enroll-qr" aria-label="Enrollment QR code">${qr}</div>
+        <label class="copy-field">Enrollment link
+          <input id="enrollLink" readonly value="${escapeAttr(link)}" />
+        </label>
+        <label class="copy-field">Manual code
+          <input id="enrollCode" readonly value="${escapeAttr(created.token)}" />
+        </label>
+        <p class="settings-help">This invite expires in 10 minutes and can be used once. Copy the full link so the other device also receives the encryption key in the fragment.</p>
+        <div class="setup-actions">
+          <button id="copyEnrollLink" class="primary" type="button">Copy link</button>
+          <button id="revokeEnroll" class="ghost" type="button">Revoke invite</button>
+        </div>`;
+      document.querySelector("#copyEnrollLink")?.addEventListener("click", () => {
+        void copyTextToClipboard(link, navigator.clipboard, fallbackCopyWithTextarea).then((ok) =>
+          setStatus(ok ? "Enrollment link copied." : "Could not copy link."),
+        );
+      });
+      document.querySelector("#revokeEnroll")?.addEventListener("click", async () => {
+        await api(`/api/auth/enrollments/${created.id}`, { method: "DELETE" });
+        box.innerHTML = "";
+        setStatus("Enrollment invite revoked.");
+      });
+    }
+  } catch (err) {
+    setStatus(err instanceof Error ? err.message : "Could not create enrollment invite");
+  }
+}
+
+function renderEnroll() {
+  const enroll = state.enroll!;
+  root.innerHTML = `
+    <main class="auth-shell">
+      <form class="auth-card" id="enrollForm">
+        <p class="eyebrow">${escapeHtml(appTitle())}</p>
+        <h1>Add this device</h1>
+        <p>Register a passkey for this phone or computer. If the invite link included the encryption fragment, this device can unlock notes immediately.</p>
+        <label>Device label <input id="enrollDeviceName" value="New device" /></label>
+        <label>Manual code <input id="enrollToken" value="${escapeAttr(enroll.token)}" /></label>
+        ${enroll.wrapKey ? "" : `<p class="settings-help">This link is missing the encryption fragment. After the passkey is created you will unlock with the recovery passphrase.</p>`}
+        <button class="primary" type="submit">Create passkey and sign in</button>
+        <p class="status" role="alert">${state.status}</p>
+      </form>
+    </main>`;
+  document.querySelector("#enrollForm")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void completeEnrollment();
+  });
+  void api<{ ok: boolean; appName: string }>(`/api/enroll/${encodeURIComponent(enroll.token)}`)
+    .then((status) => {
+      if (status.appName) {
+        state.appName = status.appName;
+        const eyebrow = document.querySelector(".eyebrow");
+        if (eyebrow) eyebrow.textContent = status.appName;
+      }
+    })
+    .catch((err) => setStatus(err instanceof Error ? err.message : "Enrollment invite is invalid or expired"));
+}
+
+async function completeEnrollment() {
+  const enroll = state.enroll;
+  if (!enroll) return;
+  const token = (document.querySelector("#enrollToken") as HTMLInputElement).value.trim() || enroll.token;
+  const name = (document.querySelector("#enrollDeviceName") as HTMLInputElement).value.trim() || "New device";
+  try {
+    setStatus("Waiting for passkey…");
+    const { challengeId, options } = await api<{ challengeId: string; options: unknown }>("/api/enroll/register/options", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+    const attestation = await startRegistration({ optionsJSON: options as never });
+    const completed = await api<{ wrappedMasterKey: AesGcmBlob }>("/api/enroll/complete", {
+      method: "POST",
+      body: JSON.stringify({ token, challengeId, attestation, name }),
+    });
+    state.authenticated = true;
+    state.enroll = null;
+    history.replaceState({}, "", "/");
+    if (enroll.wrapKey) {
+      const secret = await unwrapMasterSecretFromEnrollment(completed.wrappedMasterKey, base64UrlToBytes(enroll.wrapKey));
+      await storeMasterSecret(secret);
+      state.masterSecret = secret;
+      await loadWorkspace();
+      render();
+      return;
+    }
+    renderUnlock();
+  } catch (err) {
+    setStatus(err instanceof Error ? err.message : "Could not enroll this device");
   }
 }
 
@@ -2614,19 +3004,19 @@ function renderIosShare() {
         <strong>iOS Share Sheet Setup</strong>
       </header>
       <ol class="guide">
-        <li>In D1 Notes Settings, mint a <strong>write</strong> API token. Copy it once.</li>
-        <li>Open the Shortcuts app on iPhone and create a shortcut named <strong>Save to D1 Notes</strong>.</li>
+        <li>In ${escapeHtml(appTitle())} Settings, mint a <strong>write</strong> API token. Copy it once.</li>
+        <li>Open the Shortcuts app on iPhone and create a shortcut named <strong>Save to ${escapeHtml(appTitle())}</strong>.</li>
         <li>Enable <strong>Show in Share Sheet</strong> and accept Text, URLs, and Files.</li>
         <li>Add action <strong>Get Contents of URL</strong>:
           <ul>
-            <li>URL: <code>https://notes.mclarty.me/api/v1/notes</code></li>
+            <li>URL: <code>${escapeHtml(location.origin)}/api/v1/notes</code></li>
             <li>Method: POST</li>
             <li>Headers: <code>Authorization: Bearer YOUR_TOKEN</code> and <code>Content-Type: application/json</code></li>
             <li>JSON body: <code>collection</code> = <code>paper-trail</code>, <code>title</code> = Shortcut Input name or “Shared”, <code>markdown</code> = Shortcut Input, <code>tags</code> = receipt if it is a receipt.</li>
           </ul>
         </li>
-        <li>If the share includes a file, add a second <strong>Get Contents of URL</strong> to <code>https://notes.mclarty.me/api/v1/attachments</code> as multipart form with <code>collection</code> and <code>file</code>.</li>
-        <li>Save. From Safari, Photos, or Mail, tap Share → Save to D1 Notes.</li>
+        <li>If the share includes a file, add a second <strong>Get Contents of URL</strong> to <code>${escapeHtml(location.origin)}/api/v1/attachments</code> as multipart form with <code>collection</code> and <code>file</code>.</li>
+        <li>Save. From Safari, Photos, or Mail, tap Share → Save to ${escapeHtml(appTitle())}.</li>
       </ol>
       <p>The Worker encrypts the inbound markdown with the collection public key before storing it, so D1 never keeps plaintext.</p>
     </main>`;
@@ -2676,5 +3066,5 @@ void bytesToBase64;
 
 boot().catch(async (err) => {
   const cached = await readCachedNotes().catch(() => []);
-  root.innerHTML = `<main class="auth-shell"><section class="auth-card"><h1>D1 Notes</h1><p>${escapeHtml(err instanceof Error ? err.message : "Offline")}</p><p>${cached.length} cached notes available after unlock.</p></section></main>`;
+  root.innerHTML = `<main class="auth-shell"><section class="auth-card"><h1>${escapeHtml(appTitle())}</h1><p>${escapeHtml(err instanceof Error ? err.message : "Offline")}</p><p>${cached.length} cached notes available after unlock.</p></section></main>`;
 });

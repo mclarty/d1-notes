@@ -36,7 +36,7 @@ describe("pop-out URL and mode parsing", () => {
 
   it("builds a standalone pop-out URL for a saved note", () => {
     expect(buildPopoutUrl("note-42")).toBe("/?note=note-42&popout=1");
-    expect(buildPopoutUrl("note-42", "https://notes.mclarty.me")).toBe("https://notes.mclarty.me/?note=note-42&popout=1");
+    expect(buildPopoutUrl("note-42", "https://notes.example.com")).toBe("https://notes.example.com/?note=note-42&popout=1");
     expect(popoutWindowName("note-42")).toBe("d1-note-note-42");
   });
 
@@ -57,8 +57,8 @@ describe("pop-out URL and mode parsing", () => {
     });
     expect(isPrintPreviewMode("?note=abc123&preview=1")).toBe(true);
     expect(buildPrintPreviewUrl("note-42")).toBe("/?note=note-42&popout=1&preview=1&print=1");
-    expect(buildPrintPreviewUrl("note-42", "https://notes.mclarty.me")).toBe(
-      "https://notes.mclarty.me/?note=note-42&popout=1&preview=1&print=1",
+    expect(buildPrintPreviewUrl("note-42", "https://notes.example.com")).toBe(
+      "https://notes.example.com/?note=note-42&popout=1&preview=1&print=1",
     );
     expect(printPreviewWindowName("note-42")).toBe("d1-note-print-note-42");
     expect(printPreviewWindowName("note-42")).not.toBe(popoutWindowName("note-42"));

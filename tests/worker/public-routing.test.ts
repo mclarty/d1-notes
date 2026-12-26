@@ -32,8 +32,8 @@ describe("public SSR routing", () => {
     await seedPublicNote();
   });
 
-  it("serves notes.mclarty.me/<shortURL> from the public snapshot", async () => {
-    const response = await exports.default.fetch("https://notes.mclarty.me/hello-world");
+  it("serves notes.example.com/<shortURL> from the public snapshot", async () => {
+    const response = await exports.default.fetch("https://notes.example.com/hello-world");
     expect(response.status).toBe(200);
     const body = await response.text();
     expect(body).toContain("Hello World");
@@ -42,17 +42,17 @@ describe("public SSR routing", () => {
   });
 
   it("serves collection subdomains and post URLs", async () => {
-    const home = await exports.default.fetch("https://blog.mclarty.me/");
+    const home = await exports.default.fetch("https://blog.example.com/");
     expect(home.status).toBe(200);
     expect(await home.text()).toContain("Hello World");
 
-    const post = await exports.default.fetch("https://blog.mclarty.me/hello-world");
+    const post = await exports.default.fetch("https://blog.example.com/hello-world");
     expect(post.status).toBe(200);
     expect(await post.text()).toContain("<p>Hello</p>");
   });
 
   it("hides unpublished collection hosts", async () => {
-    const response = await exports.default.fetch("https://personal.mclarty.me/");
+    const response = await exports.default.fetch("https://personal.example.com/");
     expect(response.status).toBe(404);
   });
 
@@ -67,7 +67,7 @@ describe("public SSR routing", () => {
       .run();
     await env.DB.prepare(
       `INSERT INTO owner (id, display_name, webauthn_user_id, master_public_key, recovery_wrapped_private_key, created_at)
-       VALUES ('owner', 'Nick', 'dXNlcg', 'cHVibGlj', '{}', ?)`,
+       VALUES ('owner', 'Ada', 'dXNlcg', 'cHVibGlj', '{}', ?)`,
     )
       .bind(now)
       .run();
@@ -77,15 +77,15 @@ describe("public SSR routing", () => {
       .bind(await sha256Hex(session), now, now + 60_000, now)
       .run();
 
-    const before = await exports.default.fetch("https://notes.mclarty.me/hello-world");
+    const before = await exports.default.fetch("https://notes.example.com/hello-world");
     expect(before.status).toBe(200);
     expect(await before.text()).toContain('<div class="brand">Blog</div>');
 
-    const moved = await exports.default.fetch("https://notes.mclarty.me/api/notes/note-1", {
+    const moved = await exports.default.fetch("https://notes.example.com/api/notes/note-1", {
       method: "PATCH",
       headers: {
         cookie: `d1notes_session=${session}`,
-        origin: "https://notes.mclarty.me",
+        origin: "https://notes.example.com",
         "content-type": "application/json",
       },
       body: JSON.stringify({ collectionId: "col-personal" }),
@@ -97,7 +97,7 @@ describe("public SSR routing", () => {
       .first<{ collection_id: string }>();
     expect(snapshot?.collection_id).toBe("col-personal");
 
-    const after = await exports.default.fetch("https://notes.mclarty.me/hello-world");
+    const after = await exports.default.fetch("https://notes.example.com/hello-world");
     expect(after.status).toBe(200);
     const body = await after.text();
     expect(body).toContain('<div class="brand">Personal</div>');

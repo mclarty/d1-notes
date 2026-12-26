@@ -18,6 +18,7 @@ export const RESERVED_APP_PATHS = new Set([
   "setup",
   "settings",
   "unlock",
+  "enroll",
   "manifest.webmanifest",
   "sw.js",
   "favicon.ico",
