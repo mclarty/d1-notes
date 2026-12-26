@@ -41,8 +41,11 @@ struct PasskeysSettingsView: View {
             }
 
             Section {
-                TextField("Device label", text: $passkeyName)
-                    .accessibilityIdentifier("passkey-device-label")
+                LabeledContent("Device label") {
+                    TextField("This device", text: $passkeyName)
+                        .multilineTextAlignment(.trailing)
+                        .accessibilityIdentifier("passkey-device-label")
+                }
                 Button {
                     Task { await addPasskey() }
                 } label: {
@@ -229,7 +232,7 @@ private struct PasskeyRow: View {
                     .disabled(!canDelete)
             } label: {
                 Image(systemName: "ellipsis.circle")
-                    .font(.title3)
+                    .font(.title2)
                     .foregroundStyle(.secondary)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())

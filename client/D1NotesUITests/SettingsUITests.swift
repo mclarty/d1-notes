@@ -72,7 +72,8 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(app.textFields["Token name"].exists, "Token creation should live in a sheet, not inline above the list")
         element("new-token").tap()
         XCTAssertTrue(app.navigationBars["New Token"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.textFields["token-name"].waitForExistence(timeout: 5) || app.textFields["Name"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Name"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["token-name"].waitForExistence(timeout: 5) || app.textFields["Required"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.switches["Read"].waitForExistence(timeout: 5) || app.switches["token-scope-read"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["Create"].waitForExistence(timeout: 5) || app.buttons["create-token"].waitForExistence(timeout: 2))
     }

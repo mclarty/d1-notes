@@ -29,9 +29,13 @@ struct NoteEditorView: View {
                             }
                         }
                         .onChange(of: model.draftCollectionId) { _, _ in model.markDirty() }
-                        TextField("Short URL", text: $model.draftSlug)
-                            .textInputAutocapitalization(.never)
-                            .onChange(of: model.draftSlug) { _, _ in model.markDirty() }
+                        LabeledContent("Short URL") {
+                            TextField("Optional", text: $model.draftSlug)
+                                .multilineTextAlignment(.trailing)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .onChange(of: model.draftSlug) { _, _ in model.markDirty() }
+                        }
                     }
                     Section("Tags") {
                         ScrollView(.horizontal, showsIndicators: false) {

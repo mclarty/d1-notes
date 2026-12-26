@@ -161,8 +161,11 @@ struct NewTokenSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Name", text: $name)
-                        .accessibilityIdentifier("token-name")
+                    LabeledContent("Name") {
+                        TextField("Required", text: $name)
+                            .multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier("token-name")
+                    }
                     Picker("Collection", selection: $collectionId) {
                         Text("All collections").tag("")
                         ForEach(model.collections) { collection in

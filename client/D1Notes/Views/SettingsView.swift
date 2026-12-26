@@ -11,9 +11,10 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 Section {
-                    LabeledContent("Server") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Server")
+                            .foregroundStyle(.secondary)
                         ServerURLField()
-                            .multilineTextAlignment(.trailing)
                     }
                     LabeledContent("Signed in as", value: model.displayName ?? model.settings.displayName ?? "Owner")
                 } header: {
@@ -21,11 +22,17 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    TextField("Instance title", text: $model.settings.appName)
-                    TextField("Display name", text: Binding(
-                        get: { model.settings.displayName ?? "" },
-                        set: { model.settings.displayName = $0 }
-                    ))
+                    LabeledContent("Instance title") {
+                        TextField("Required", text: $model.settings.appName)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    LabeledContent("Display name") {
+                        TextField("Optional", text: Binding(
+                            get: { model.settings.displayName ?? "" },
+                            set: { model.settings.displayName = $0 }
+                        ))
+                        .multilineTextAlignment(.trailing)
+                    }
                     Toggle("Allow public notes", isOn: $model.settings.publicNotesEnabled)
                     Button {
                         Task { await saveSettings() }

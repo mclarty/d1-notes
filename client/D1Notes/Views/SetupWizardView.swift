@@ -19,8 +19,14 @@ struct SetupWizardView: View {
                 Section("Server") { ServerURLField() }
                 if step == 1 {
                     Section("Instance") {
-                        TextField("Instance title", text: $appName)
-                        TextField("Your display name", text: $displayName)
+                        LabeledContent("Instance title") {
+                            TextField("Required", text: $appName)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        LabeledContent("Display name") {
+                            TextField("Required", text: $displayName)
+                                .multilineTextAlignment(.trailing)
+                        }
                     }
                 } else if step == 2 {
                     Section("Preferences") {
@@ -33,16 +39,28 @@ struct SetupWizardView: View {
                             Text("Light").tag("light")
                             Text("Dark").tag("dark")
                         }
-                        TextField("Default collection name", text: $defaultCollection)
+                        LabeledContent("Default collection") {
+                            TextField("Required", text: $defaultCollection)
+                                .multilineTextAlignment(.trailing)
+                        }
                         Toggle("Allow public notes and collection sites", isOn: $publicNotes)
                     }
                 } else {
                     Section("Vault") {
                         Text("This registers a passkey, generates a post-quantum master key on this device, and wraps a recovery copy with a passphrase.")
                             .foregroundStyle(.secondary)
-                        SecureField("Recovery passphrase", text: $passphrase)
-                        SecureField("Confirm passphrase", text: $confirm)
-                        TextField("Passkey device label", text: $passkeyName)
+                        LabeledContent("Recovery passphrase") {
+                            SecureField("Required", text: $passphrase)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        LabeledContent("Confirm passphrase") {
+                            SecureField("Required", text: $confirm)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        LabeledContent("Passkey label") {
+                            TextField("This device", text: $passkeyName)
+                                .multilineTextAlignment(.trailing)
+                        }
                     }
                 }
                 if !model.status.isEmpty {
