@@ -12,6 +12,7 @@ from pathlib import Path
 
 DIRECT_UPLOAD_LIMIT = 95 * 1024 * 1024
 DEFAULT_CHUNK_SIZE = 32 * 1024 * 1024
+USER_AGENT = "d1-notes-ota-publish/1.0"
 
 
 def env(name: str) -> str:
@@ -22,11 +23,16 @@ def env(name: str) -> str:
 
 
 def request(method: str, url: str, token: str, data: bytes | None = None, content_type: str | None = None, extra_headers: dict[str, str] | None = None) -> tuple[int, bytes]:
-    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+        "User-Agent": USER_AGENT,
+    }
     if content_type:
         headers["Content-Type"] = content_type
     if extra_headers:
         headers.update(extra_headers)
+    headers["User-Agent"] = USER_AGENT
     req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=300) as resp:
