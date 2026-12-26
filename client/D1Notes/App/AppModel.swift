@@ -417,14 +417,18 @@ final class AppModel {
 
     func deleteSelectedNote() async {
         guard let id = selectedNoteId, id != "new" else { return }
+        await deleteNote(id)
+    }
+
+    func deleteNote(_ id: String) async {
         if UITesting.isEnabled {
             decrypted.removeValue(forKey: id)
-            selectedNoteId = nil
+            if selectedNoteId == id { selectedNoteId = nil }
             return
         }
         do {
             try await api.sendEmpty("/api/notes/\(id)", method: "DELETE")
-            selectedNoteId = nil
+            if selectedNoteId == id { selectedNoteId = nil }
             try await loadWorkspace()
         } catch {
             status = error.localizedDescription
@@ -432,27 +436,57 @@ final class AppModel {
     }
 
     func togglePublish() async {
-        await persistDraft()
-        guard let id = selectedNoteId, id != "new", let note = notes.first(where: { $0.id == id }) else { return }
+        guard let id = selectedNoteId, id != "new" else { return }
+        await togglePublish(noteId: id)
+    }
+
+    func togglePublish(noteId id: String) async {
+        if selectedNoteId == id {
+            await persistDraft()
+        }
+        guard let note = decrypted[id] else { return }
+        if UITesting.isEnabled {
+            decrypted[id]?.isPublic.toggle()
+            if selectedNoteId == id, let refreshed = decrypted[id] {
+                selectNote(refreshed.id)
+            }
+            return
+        }
         do {
             if note.isPublic {
                 try await api.sendEmpty("/api/notes/\(id)/unpublish", method: "POST")
             } else {
-                let html = (try? AttributedString(markdown: draftMarkdown)).map { String($0.characters) } ?? draftMarkdown
+                let markdown = selectedNoteId == id ? draftMarkdown : note.markdown
+                let title = selectedNoteId == id ? draftTitle : note.title
+                let slug = selectedNoteId == id ? draftSlug : (note.shortSlug ?? "")
+                let html = (try? AttributedString(markdown: markdown)).map { String($0.characters) } ?? markdown
                 let body: [String: Any] = [
-                    "title": draftTitle.isEmpty ? "Untitled" : draftTitle,
-                    "markdown": draftMarkdown,
+                    "title": title.isEmpty ? "Untitled" : title,
+                    "markdown": markdown,
                     "html": html,
-                    "excerpt": String(draftMarkdown.prefix(180)),
-                    "shortSlug": draftSlug,
+                    "excerpt": String(markdown.prefix(180)),
+                    "shortSlug": slug,
                 ]
                 let _: OkResponse = try await api.send("/api/notes/\(id)/publish", method: "POST", body: try JSONSerialization.data(withJSONObject: body))
             }
             try await loadWorkspace()
-            if let refreshed = decrypted[id] { selectNote(refreshed.id) }
+            if selectedNoteId == id, let refreshed = decrypted[id] { selectNote(refreshed.id) }
         } catch {
             status = error.localizedDescription
         }
+    }
+
+    func moveNote(_ id: String, to collectionId: String) async {
+        guard decrypted[id] != nil, collectionId != decrypted[id]?.collectionId else { return }
+        selectNote(id)
+        draftCollectionId = collectionId
+        markDirty()
+        persistTask?.cancel()
+        await persistDraft()
+    }
+
+    func exportMarkdown(for note: DecryptedNote) -> String {
+        Formatting.markdownForExport(title: note.title, markdown: note.markdown)
     }
 
     func runSetup(appName: String, displayName: String, dateFormat: String, theme: String, defaultCollection: String, publicNotes: Bool, passphrase: String, passkeyName: String) async {

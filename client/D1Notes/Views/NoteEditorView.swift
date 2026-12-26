@@ -101,7 +101,7 @@ struct NoteEditorView: View {
                 .sheet(item: $previewAttachment) { file in
                     AttachmentPreview(file: file)
                 }
-                .confirmationDialog("Delete this note?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                .alert("Delete this note?", isPresented: $confirmDelete) {
                     Button("Delete Note", role: .destructive) {
                         Task { await model.deleteSelectedNote() }
                     }
