@@ -109,7 +109,7 @@ struct SessionInfo: Codable {
     var settings: InstanceSettings?
 }
 
-struct TokenRecord: Codable, Identifiable {
+struct TokenRecord: Codable, Identifiable, Equatable {
     var id: String
     var name: String
     var scopes: [String]
@@ -117,13 +117,108 @@ struct TokenRecord: Codable, Identifiable {
     var createdAt: Double
     var lastUsedAt: Double?
     var revokedAt: Double?
+
+    init(
+        id: String,
+        name: String,
+        scopes: [String],
+        collectionIds: [String]? = nil,
+        createdAt: Double,
+        lastUsedAt: Double? = nil,
+        revokedAt: Double? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.scopes = scopes
+        self.collectionIds = collectionIds
+        self.createdAt = createdAt
+        self.lastUsedAt = lastUsedAt
+        self.revokedAt = revokedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        scopes = try container.decodeIfPresent([String].self, forKey: .scopes) ?? []
+        collectionIds = try container.decodeIfPresent([String].self, forKey: .collectionIds)
+            ?? container.decodeIfPresent([String].self, forKey: .collection_ids)
+        createdAt = try Self.decodeTimestamp(container, keys: [.createdAt, .created_at]) ?? 0
+        lastUsedAt = try Self.decodeOptionalTimestamp(container, keys: [.lastUsedAt, .last_used_at])
+        revokedAt = try Self.decodeOptionalTimestamp(container, keys: [.revokedAt, .revoked_at])
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(scopes, forKey: .scopes)
+        try container.encodeIfPresent(collectionIds, forKey: .collectionIds)
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encodeIfPresent(lastUsedAt, forKey: .lastUsedAt)
+        try container.encodeIfPresent(revokedAt, forKey: .revokedAt)
+    }
+
+    /// Active tokens stay revocable. A missing, null, or zero timestamp is treated as active
+    /// so a decoding quirk cannot hide the Revoke action.
+    var isRevoked: Bool {
+        guard let revokedAt else { return false }
+        return revokedAt > 0
+    }
+
+    var isRevocable: Bool { !isRevoked }
+
+    var scopeLabel: String {
+        let ordered = ["read", "write"].filter { scopes.contains($0) }
+        if ordered.isEmpty { return scopes.joined(separator: " + ") }
+        return ordered.joined(separator: " + ")
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, scopes, collectionIds, collection_ids
+        case createdAt, created_at, lastUsedAt, last_used_at, revokedAt, revoked_at
+    }
+
+    private static func decodeTimestamp(_ container: KeyedDecodingContainer<CodingKeys>, keys: [CodingKeys]) throws -> Double? {
+        for key in keys where container.contains(key) {
+            if try container.decodeNil(forKey: key) { continue }
+            if let value = try? container.decode(Double.self, forKey: key) { return value }
+            if let value = try? container.decode(Int.self, forKey: key) { return Double(value) }
+            if let value = try? container.decode(String.self, forKey: key), let parsed = Double(value) { return parsed }
+        }
+        return nil
+    }
+
+    private static func decodeOptionalTimestamp(_ container: KeyedDecodingContainer<CodingKeys>, keys: [CodingKeys]) throws -> Double? {
+        for key in keys {
+            if container.contains(key), try container.decodeNil(forKey: key) { return nil }
+        }
+        return try decodeTimestamp(container, keys: keys)
+    }
 }
 
-struct PasskeyRecord: Codable, Identifiable {
+enum TokenRowPresentation: Equatable {
+    case revocable
+    case revoked
+
+    static func state(for token: TokenRecord) -> TokenRowPresentation {
+        token.isRevocable ? .revocable : .revoked
+    }
+
+    var showsRevokeAction: Bool { self == .revocable }
+    var badgeTitle: String? { self == .revoked ? "Revoked" : nil }
+}
+
+struct PasskeyRecord: Codable, Identifiable, Equatable {
     var id: String
     var name: String?
     var created_at: Double?
     var last_used_at: Double?
+
+    var displayName: String {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? "Passkey" : trimmed
+    }
 }
 
 struct APIErrorBody: Codable {

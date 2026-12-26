@@ -39,7 +39,11 @@ final class LiveMarkdownEditorUITests: XCTestCase {
         body.tap()
         body.typeText("# Hello\n**world**")
 
-        XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 4) || app.staticTexts["Unsaved changes…"].waitForExistence(timeout: 2))
+        XCTAssertTrue(
+            element("save-status").waitForExistence(timeout: 4)
+                || app.staticTexts["Saved"].waitForExistence(timeout: 2)
+                || app.staticTexts["Unsaved changes…"].waitForExistence(timeout: 2)
+        )
         RunLoop.current.run(until: Date().addingTimeInterval(1.4))
 
         if app.buttons["BackButton"].exists {

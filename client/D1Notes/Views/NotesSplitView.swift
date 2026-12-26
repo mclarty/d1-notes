@@ -1,4 +1,6 @@
 import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
 
 private enum CompactNotesRoute: Hashable {
     case notesList
@@ -112,7 +114,7 @@ struct SidebarView: View {
                         model.listPage = 1
                         onSelectCollection?()
                     } label: {
-                        sidebarLabel(collection.name, systemImage: "folder", selected: model.selectedCollectionId == collection.id)
+                        collectionSidebarLabel(collection, selected: model.selectedCollectionId == collection.id)
                     }
                     .foregroundStyle(model.selectedCollectionId == collection.id ? Color.accentColor : Color.primary)
                     .accessibilityIdentifier("collection-\(collection.id)")
@@ -120,7 +122,8 @@ struct SidebarView: View {
             }
             Section("Tags") {
                 if model.allTags.isEmpty {
-                    Text("No tags yet.").foregroundStyle(.secondary)
+                    Label("No tags yet", systemImage: "tag")
+                        .foregroundStyle(.secondary)
                 }
                 ForEach(model.allTags, id: \.self) { tag in
                     Button {
@@ -151,8 +154,43 @@ struct SidebarView: View {
             }
             ToolbarItem(placement: .automatic) {
                 Button("Settings", systemImage: "gearshape") { model.showingSettings = true }
+                    .accessibilityIdentifier("settings-button")
             }
         }
+    }
+
+    @ViewBuilder
+    private func collectionSidebarLabel(_ collection: CollectionRecord, selected: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: collection.publicEnabled ? "globe" : "folder.fill")
+                .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(collection.name)
+                    .font(.body)
+                Text(collection.description.isEmpty ? collection.slug : collection.description)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if collection.publicEnabled {
+                Text("Public")
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(.quaternary, in: Capsule())
+            }
+            if showsDisclosure {
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -178,6 +216,15 @@ struct NoteListView: View {
     var onSelectNote: (() -> Void)?
     var onCreateNote: (() -> Void)?
 
+    @State private var pendingDelete: DecryptedNote?
+    @State private var moreNote: DecryptedNote?
+    @State private var shareMarkdown = ""
+    @State private var showShare = false
+    @State private var attachNoteId: String?
+    @State private var photoItem: PhotosPickerItem?
+    @State private var importing = false
+    @State private var showPhotos = false
+
     var body: some View {
         Group {
             if usesCompactNavigation {
@@ -189,6 +236,57 @@ struct NoteListView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(listTitle)
         .accessibilityIdentifier("notes-list")
+        .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .any(of: [.images, .videos]))
+        .onChange(of: photoItem) { _, item in
+            Task { await importPhoto(item) }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
+            if case .success(let url) = result {
+                Task { await importFile(url) }
+            }
+        }
+        .sheet(isPresented: $showShare) {
+            ActivityView(items: [shareMarkdown])
+        }
+        .alert("Delete this note?", isPresented: Binding(
+            get: { pendingDelete != nil },
+            set: { if !$0 { pendingDelete = nil } }
+        )) {
+            Button("Delete Note", role: .destructive) {
+                guard let note = pendingDelete else { return }
+                pendingDelete = nil
+                Task { await model.deleteNote(note.id) }
+            }
+            Button("Cancel", role: .cancel) { pendingDelete = nil }
+        } message: {
+            Text("This removes the encrypted note from your vault.")
+        }
+        .confirmationDialog(
+            moreNote?.title.isEmpty == false ? moreNote!.title : "Note actions",
+            isPresented: Binding(
+                get: { moreNote != nil },
+                set: { if !$0 { moreNote = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let note = moreNote {
+                Button("Copy Markdown") { copyMarkdown(note) }
+                Button("Share") { share(note) }
+                Button("Print") { printNote(note) }
+                Button("Attach Photo or Video") { beginPhotoAttach(note) }
+                Button("Attach File") { beginFileAttach(note) }
+                ForEach(model.collections.filter { $0.id != note.collectionId }) { collection in
+                    Button("Move to \(collection.name)") {
+                        Task { await model.moveNote(note.id, to: collection.id) }
+                    }
+                }
+                Button(note.isPublic ? "Unpublish" : "Publish") {
+                    Task { await model.togglePublish(noteId: note.id) }
+                }
+                Button("Delete Note", role: .destructive) { pendingDelete = note }
+                Button("Cancel", role: .cancel) { moreNote = nil }
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("New Note", systemImage: "square.and.pencil") {
@@ -200,21 +298,38 @@ struct NoteListView: View {
                 }
                 .accessibilityIdentifier("new-note")
             }
-            ToolbarItemGroup(placement: .bottomBar) {
-                Button("Prev") { model.listPage = max(1, model.listPage - 1) }
-                    .disabled(model.listPage <= 1)
-                Spacer()
-                Text("Page \(model.listPage)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button("Next") { model.listPage += 1 }
-                    .disabled(model.listPage * notesPageSize >= model.visibleNotes.count)
+            if pageCount > 1 {
+                ToolbarItemGroup(placement: .bottomBar) {
+                    Button("Previous", systemImage: "chevron.left") { model.listPage = max(1, model.listPage - 1) }
+                        .disabled(model.listPage <= 1)
+                        .labelStyle(.iconOnly)
+                    Spacer()
+                    Text("Page \(model.listPage) of \(pageCount)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Next", systemImage: "chevron.right") { model.listPage += 1 }
+                        .disabled(model.listPage >= pageCount)
+                        .labelStyle(.iconOnly)
+                }
             }
         }
         .overlay {
             if model.visibleNotes.isEmpty {
-                ContentUnavailableView("No notes yet", systemImage: "note.text", description: Text("Create a note to start writing."))
+                ContentUnavailableView {
+                    Label(emptyTitle, systemImage: "note.text")
+                } description: {
+                    Text(emptyDescription)
+                } actions: {
+                    Button("New Note") {
+                        if let onCreateNote {
+                            onCreateNote()
+                        } else {
+                            model.startNewNote()
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
             }
         }
     }
@@ -232,6 +347,19 @@ struct NoteListView: View {
                 .foregroundStyle(.primary)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("note-\(note.id)")
+                .modifier(NoteRowActionsModifier(
+                    note: note,
+                    collections: model.collections,
+                    onDelete: { pendingDelete = note },
+                    onPublish: { Task { await model.togglePublish(noteId: note.id) } },
+                    onMore: { moreNote = note },
+                    onCopy: { copyMarkdown(note) },
+                    onShare: { share(note) },
+                    onPrint: { printNote(note) },
+                    onAttachPhoto: { beginPhotoAttach(note) },
+                    onAttachFile: { beginFileAttach(note) },
+                    onMove: { collectionId in Task { await model.moveNote(note.id, to: collectionId) } }
+                ))
             }
         }
     }
@@ -246,6 +374,19 @@ struct NoteListView: View {
                 NoteRowView(note: note, dateFormat: model.dateFormat)
                     .tag(note.id)
                     .accessibilityIdentifier("note-\(note.id)")
+                    .modifier(NoteRowActionsModifier(
+                        note: note,
+                        collections: model.collections,
+                        onDelete: { pendingDelete = note },
+                        onPublish: { Task { await model.togglePublish(noteId: note.id) } },
+                        onMore: { moreNote = note },
+                        onCopy: { copyMarkdown(note) },
+                        onShare: { share(note) },
+                        onPrint: { printNote(note) },
+                        onAttachPhoto: { beginPhotoAttach(note) },
+                        onAttachFile: { beginFileAttach(note) },
+                        onMove: { collectionId in Task { await model.moveNote(note.id, to: collectionId) } }
+                    ))
             }
         }
     }
@@ -264,6 +405,127 @@ struct NoteListView: View {
     private var listTitle: String {
         if model.selectedCollectionId == "all" { return "All notes" }
         return model.collections.first(where: { $0.id == model.selectedCollectionId })?.name ?? "Notes"
+    }
+
+    private var pageCount: Int {
+        max(1, Int(ceil(Double(model.visibleNotes.count) / Double(notesPageSize))))
+    }
+
+    private var emptyTitle: String {
+        if !model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "No matching notes" }
+        if model.selectedTag != nil { return "No notes with this tag" }
+        return "No notes yet"
+    }
+
+    private var emptyDescription: String {
+        if !model.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Try a different search, or create a new note."
+        }
+        if model.selectedTag != nil {
+            return "Clear the tag filter or create a note with this tag."
+        }
+        return "Create a note to start writing."
+    }
+
+    private func copyMarkdown(_ note: DecryptedNote) {
+        UIPasteboard.general.string = model.exportMarkdown(for: note)
+        moreNote = nil
+    }
+
+    private func share(_ note: DecryptedNote) {
+        shareMarkdown = model.exportMarkdown(for: note)
+        moreNote = nil
+        showShare = true
+    }
+
+    private func printNote(_ note: DecryptedNote) {
+        moreNote = nil
+        let markdown = model.exportMarkdown(for: note)
+        let formatter = UIMarkupTextPrintFormatter(markupText: "<pre>\(markdown)</pre>")
+        let controller = UIPrintInteractionController.shared
+        controller.printFormatter = formatter
+        controller.present(animated: true)
+    }
+
+    private func beginPhotoAttach(_ note: DecryptedNote) {
+        model.selectNote(note.id)
+        attachNoteId = note.id
+        moreNote = nil
+        showPhotos = true
+    }
+
+    private func beginFileAttach(_ note: DecryptedNote) {
+        model.selectNote(note.id)
+        attachNoteId = note.id
+        moreNote = nil
+        importing = true
+    }
+
+    private func importPhoto(_ item: PhotosPickerItem?) async {
+        guard attachNoteId != nil, let item else { return }
+        if let data = try? await item.loadTransferable(type: Data.self) {
+            await model.attach(data: data, filename: "photo.jpg", contentType: "image/jpeg")
+        }
+        photoItem = nil
+        attachNoteId = nil
+    }
+
+    private func importFile(_ url: URL) async {
+        guard attachNoteId != nil else { return }
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else { return }
+        let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        await model.attach(data: data, filename: url.lastPathComponent, contentType: type)
+        attachNoteId = nil
+    }
+}
+
+private struct NoteRowActionsModifier: ViewModifier {
+    let note: DecryptedNote
+    let collections: [CollectionRecord]
+    var onDelete: () -> Void
+    var onPublish: () -> Void
+    var onMore: () -> Void
+    var onCopy: () -> Void
+    var onShare: () -> Void
+    var onPrint: () -> Void
+    var onAttachPhoto: () -> Void
+    var onAttachFile: () -> Void
+    var onMove: (String) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                Button(role: .destructive, action: onDelete) {
+                    Label("Delete", systemImage: "trash")
+                }
+                .accessibilityIdentifier("note-swipe-delete-\(note.id)")
+                Button(action: onPublish) {
+                    Label(note.isPublic ? "Unpublish" : "Publish", systemImage: "globe")
+                }
+                .tint(.blue)
+                .accessibilityIdentifier("note-swipe-publish-\(note.id)")
+                Button(action: onMore) {
+                    Label("More", systemImage: "ellipsis")
+                }
+                .tint(.gray)
+                .accessibilityIdentifier("note-swipe-more-\(note.id)")
+            }
+            .contextMenu {
+                Button("Copy Markdown", systemImage: "doc.on.doc", action: onCopy)
+                Button("Share", systemImage: "square.and.arrow.up", action: onShare)
+                Button("Print", systemImage: "printer", action: onPrint)
+                Button("Attach Photo or Video", systemImage: "paperclip", action: onAttachPhoto)
+                Button("Attach File", systemImage: "folder", action: onAttachFile)
+                Menu("Move to") {
+                    ForEach(collections.filter { $0.id != note.collectionId }) { collection in
+                        Button(collection.name) { onMove(collection.id) }
+                    }
+                }
+                Button(note.isPublic ? "Unpublish" : "Publish", systemImage: "globe", action: onPublish)
+                Button("Delete Note", systemImage: "trash", role: .destructive, action: onDelete)
+            }
     }
 }
 

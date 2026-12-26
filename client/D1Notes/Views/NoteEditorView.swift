@@ -9,6 +9,7 @@ struct NoteEditorView: View {
     @State private var shareMarkdown = ""
     @State private var showShare = false
     @State private var previewAttachment: PreviewFile?
+    @State private var confirmDelete = false
 
     var body: some View {
         @Bindable var model = model
@@ -19,7 +20,8 @@ struct NoteEditorView: View {
                 Form {
                     Section {
                         TextField("Title", text: $model.draftTitle)
-                            .font(.title2)
+                            .font(.title2.weight(.semibold))
+                            .accessibilityIdentifier("note-title")
                             .onChange(of: model.draftTitle) { _, _ in model.markDirty() }
                         Picker("Collection", selection: $model.draftCollectionId) {
                             ForEach(model.collections) { collection in
@@ -27,9 +29,13 @@ struct NoteEditorView: View {
                             }
                         }
                         .onChange(of: model.draftCollectionId) { _, _ in model.markDirty() }
-                        TextField("Short URL", text: $model.draftSlug)
-                            .textInputAutocapitalization(.never)
-                            .onChange(of: model.draftSlug) { _, _ in model.markDirty() }
+                        LabeledContent("Short URL") {
+                            TextField("Optional", text: $model.draftSlug)
+                                .multilineTextAlignment(.trailing)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .onChange(of: model.draftSlug) { _, _ in model.markDirty() }
+                        }
                     }
                     Section("Tags") {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -65,7 +71,13 @@ struct NoteEditorView: View {
                         Section {
                             LabeledContent("Created", value: Formatting.relative(note.createdAt))
                             LabeledContent("Updated", value: Formatting.relative(note.updatedAt))
-                            Text(saveLabel).foregroundStyle(.secondary)
+                        }
+                    }
+                    if !saveLabel.isEmpty {
+                        Section {
+                            Text(saveLabel)
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("save-status")
                         }
                     }
                     if !model.status.isEmpty {
@@ -89,6 +101,14 @@ struct NoteEditorView: View {
                 .sheet(item: $previewAttachment) { file in
                     AttachmentPreview(file: file)
                 }
+                .alert("Delete this note?", isPresented: $confirmDelete) {
+                    Button("Delete Note", role: .destructive) {
+                        Task { await model.deleteSelectedNote() }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This removes the encrypted note from your vault.")
+                }
             }
         }
     }
@@ -99,26 +119,36 @@ struct NoteEditorView: View {
             PhotosPicker(selection: $photoItem, matching: .any(of: [.images, .videos])) {
                 Image(systemName: "paperclip")
             }
+            .accessibilityLabel("Attach photo or video")
             .onChange(of: photoItem) { _, item in
                 Task { await importPhoto(item) }
             }
-            Button("Files", systemImage: "folder") { importing = true }
-            Menu("Export") {
-                Button("Copy Markdown") {
+            Menu {
+                Button("Attach File", systemImage: "folder") { importing = true }
+                Divider()
+                Button("Copy Markdown", systemImage: "doc.on.doc") {
                     UIPasteboard.general.string = Formatting.markdownForExport(title: model.draftTitle, markdown: model.draftMarkdown)
                 }
-                Button("Share") {
+                Button("Share", systemImage: "square.and.arrow.up") {
                     shareMarkdown = Formatting.markdownForExport(title: model.draftTitle, markdown: model.draftMarkdown)
                     showShare = true
                 }
-                Button("Print") { printNote() }
+                Button("Print", systemImage: "printer") { printNote() }
+                Divider()
+                Button(
+                    model.notes.first(where: { $0.id == model.selectedNoteId })?.isPublic == true ? "Unpublish" : "Publish",
+                    systemImage: "globe"
+                ) {
+                    Task { await model.togglePublish() }
+                }
+                Button("Delete Note", systemImage: "trash", role: .destructive) {
+                    confirmDelete = true
+                }
+            } label: {
+                Image(systemName: "ellipsis.circle")
             }
-            Button(model.notes.first(where: { $0.id == model.selectedNoteId })?.isPublic == true ? "Unpublish" : "Publish") {
-                Task { await model.togglePublish() }
-            }
-            Button("Delete", role: .destructive) {
-                Task { await model.deleteSelectedNote() }
-            }
+            .accessibilityLabel("Note actions")
+            .accessibilityIdentifier("note-actions")
         }
     }
 
