@@ -1,0 +1,45 @@
+name: D1Notes
+options:
+  bundleIdPrefix: me.mclarty
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+targets:
+  D1Notes:
+    type: application
+    platform: iOS
+    sources:
+      - path: D1Notes
+        excludes:
+          - "**/.DS_Store"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.mclarty.d1notes
+        INFOPLIST_FILE: D1Notes/Info.plist
+        CODE_SIGN_ENTITLEMENTS: D1Notes/D1Notes.entitlements
+        GENERATE_INFOPLIST_FILE: false
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: 1.0.0
+        CODE_SIGN_STYLE: Automatic
+    info:
+      path: D1Notes/Info.plist
+  D1NotesTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: D1NotesTests
+        buildPhase: sources
+      - path: D1NotesTests/Fixtures/pwa-crypto.json
+        buildPhase: resources
+    dependencies:
+      - target: D1Notes
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.mclarty.d1notes.tests
+        GENERATE_INFOPLIST_FILE: true

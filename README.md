@@ -2,6 +2,8 @@
 
 Privately hosted, single-user notes and receipt archive. Built to replace a hosted notes app with a Cloudflare Worker, Static Assets, D1, and R2.
 
+The installable PWA lives in [`/public`](./public). The native iOS app lives in [`/client`](./client).
+
 Private notes are encrypted in the browser with a hybrid post-quantum scheme (ML-KEM-768 + X25519 + HKDF-SHA256 + AES-256-GCM). D1 stores ciphertext, wrapped keys, sessions, and public snapshots only.
 
 ## Features
@@ -34,6 +36,8 @@ npm run dev
 ```
 
 Open `http://localhost:8787`. Passkeys work on `localhost`. The tracked `wrangler.jsonc` uses placeholder hostnames and a placeholder D1 id so local `wrangler dev` and `npm run build` work without a Cloudflare account.
+
+Vite uses `public/` as the PWA root (`public/index.html`, `public/src`, manifest, icons, and service worker). The production client build still writes to `dist/client` for Wrangler Static Assets.
 
 ## Tests
 
@@ -212,6 +216,10 @@ Mint the write token in Settings. Restrict it to Paper Trail if the Shortcut is 
 | `BASE_DOMAIN` | `example.com` | Parent domain for collection subdomains |
 
 Bindings: `DB` (D1), `ATTACHMENTS` (R2), `ASSETS` (Static Assets).
+
+## Native iOS app
+
+The SwiftUI client lives in [`/client`](./client). Open `client/D1Notes.xcodeproj` in Xcode, set your Team ID and Associated Domains, and point the app at any D1 Notes instance. See [`client/README.md`](./client/README.md) for signing, Passkeys, enrollment invites, and tests.
 
 ## License
 

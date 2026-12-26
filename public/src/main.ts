@@ -24,7 +24,7 @@ import {
 } from "./keys";
 import { excerptFromMarkdown, renderMarkdown } from "./markdown";
 import { fallbackCopyWithTextarea } from "./clipboard";
-import { attachmentMarkdown, parseAttachmentHref } from "../shared/attachments";
+import { attachmentMarkdown, parseAttachmentHref } from "../../src/shared/attachments";
 import {
   destroyNoteEditor,
   getNoteEditorMarkdown,
@@ -39,11 +39,11 @@ import {
   type PassphraseWrap,
   type WrappedKey,
   type AesGcmBlob,
-} from "../shared/crypto";
-import { DEFAULT_COLLECTIONS, type NoteEnvelope, type NotePayload } from "../shared/types";
-import { DEFAULT_APP_NAME } from "../shared/config";
-import { defaultInstanceSettings, type InstanceSettings, type ThemePreference } from "../shared/instance";
-import { buildEnrollUrl, parseEnrollLocation } from "../shared/enroll";
+} from "../../src/shared/crypto";
+import { DEFAULT_COLLECTIONS, type NoteEnvelope, type NotePayload } from "../../src/shared/types";
+import { DEFAULT_APP_NAME } from "../../src/shared/config";
+import { defaultInstanceSettings, type InstanceSettings, type ThemePreference } from "../../src/shared/instance";
+import { buildEnrollUrl, parseEnrollLocation } from "../../src/shared/enroll";
 import { applyThemePreference, readThemePreference, THEME_STORAGE_KEY, writeThemePreference } from "./theme";
 import {
   DATE_FORMAT_STORAGE_KEY,
@@ -57,8 +57,8 @@ import {
   readDateFormatPreference,
   writeDateFormatPreference,
   type DateFormatPreference,
-} from "../shared/dates";
-import { bytesToBase64, bytesToBase64Url, randomBytes, toArrayBuffer } from "../shared/bytes";
+} from "../../src/shared/dates";
+import { bytesToBase64, bytesToBase64Url, randomBytes, toArrayBuffer } from "../../src/shared/bytes";
 import {
   buildPopoutUrl,
   buildPrintPreviewUrl,
@@ -66,7 +66,7 @@ import {
   POPOUT_WINDOW_FEATURES,
   popoutWindowName,
   printPreviewWindowName,
-} from "../shared/app-url";
+} from "../../src/shared/app-url";
 import {
   copyTextToClipboard,
   createExportMenuState,
@@ -76,7 +76,7 @@ import {
   notePreviewContent,
   reduceExportMenu,
   type ExportMenuEvent,
-} from "../shared/note-export";
+} from "../../src/shared/note-export";
 import {
   backupDraft,
   createDebouncedTask,
@@ -90,7 +90,7 @@ import {
   shouldApplyRemoteNote,
   type NoteDraft,
   type SaveIndicator,
-} from "../shared/autosave";
+} from "../../src/shared/autosave";
 import {
   captureNoteDraft,
   editorBindingMatches,
@@ -100,8 +100,8 @@ import {
   shouldAcceptEditorChange,
   shouldPersistDraft,
   type NoteFields,
-} from "../shared/note-session";
-import { NOTES_PAGE_SIZE, pageForItemIndex, paginateList } from "../shared/pagination";
+} from "../../src/shared/note-session";
+import { NOTES_PAGE_SIZE, pageForItemIndex, paginateList } from "../../src/shared/pagination";
 import {
   beginSwipeGesture,
   canSwipeBackFromPane,
@@ -113,7 +113,7 @@ import {
   type MobileNavEvent,
   type MobilePane,
   type SwipeGesture,
-} from "../shared/mobile-nav";
+} from "../../src/shared/mobile-nav";
 import {
   addTagToList,
   consumeTagDelimiters,
@@ -122,7 +122,7 @@ import {
   parseCommittedTags,
   removeTagFromList,
   tagsEqual,
-} from "../shared/tags";
+} from "../../src/shared/tags";
 
 interface Collection {
   id: string;
@@ -934,8 +934,8 @@ async function tryPrfUnlock(assertion: { id: string; clientExtensionResults?: { 
   const prfBytes = first instanceof ArrayBuffer ? new Uint8Array(first) : new Uint8Array(first.buffer, first.byteOffset, first.byteLength);
   try {
     const wrap = await api<{ wrappedPrivateKey: AesGcmBlob; salt: string }>(`/api/keys/prf/${assertion.id}`);
-    const { unwrapPrivateKeyWithPrf } = await import("../shared/crypto");
-    const { base64UrlToBytes } = await import("../shared/bytes");
+    const { unwrapPrivateKeyWithPrf } = await import("../../src/shared/crypto");
+    const { base64UrlToBytes } = await import("../../src/shared/bytes");
     const secret = await unwrapPrivateKeyWithPrf(wrap.wrappedPrivateKey, prfBytes, base64UrlToBytes(wrap.salt));
     await storeMasterSecret(secret);
     state.masterSecret = secret;

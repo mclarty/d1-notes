@@ -1,4 +1,4 @@
-import type { DraftStore, NoteDraft } from "../shared/autosave";
+import type { DraftStore, NoteDraft } from "../../src/shared/autosave";
 
 const DB_NAME = "d1-notes";
 const DB_VERSION = 2;

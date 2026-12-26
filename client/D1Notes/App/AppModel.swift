@@ -1,0 +1,580 @@
+import Foundation
+import SwiftUI
+import UIKit
+
+@MainActor
+@Observable
+final class AppModel {
+    var serverURLString: String {
+        didSet { UserDefaults.standard.set(serverURLString, forKey: "serverURL") }
+    }
+    var api: APIClient
+    var passkeys = PasskeyController()
+
+    var authenticated = false
+    var needsSetup = false
+    var unlocked = false
+    var displayName: String?
+    var masterPublicKey: Data?
+    var masterSecret: Data?
+    var settings = InstanceSettings(
+        appName: "D1 Notes",
+        displayName: nil,
+        dateFormat: "iso",
+        theme: "system",
+        publicNotesEnabled: true,
+        defaultCollectionName: "Notes"
+    )
+    var collections: [CollectionRecord] = []
+    var notes: [NoteRecord] = []
+    var decrypted: [String: DecryptedNote] = [:]
+    var collectionDeks: [String: Data] = [:]
+    var collectionSecrets: [String: Data] = [:]
+
+    var selectedCollectionId: String = "all"
+    var selectedTag: String?
+    var selectedNoteId: String?
+    var query = ""
+    var listPage = 1
+    var status = ""
+    var saveState: SaveIndicator = .idle
+    var dateFormat: DateFormatPreference = DateFormatPreference(rawValue: UserDefaults.standard.string(forKey: "dateFormat") ?? "iso") ?? .iso
+    var theme: ThemePreference = ThemePreference(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "system") ?? .system
+
+    var draftTitle = ""
+    var draftMarkdown = ""
+    var draftTags: [String] = []
+    var draftSlug = ""
+    var draftCollectionId = ""
+    var tagInput = ""
+    var editorModePreview = false
+
+    var enrollToken: String?
+    var enrollWrapKey: String?
+    var showingSettings = false
+    var showingUnlock = false
+
+    private var persistTask: Task<Void, Never>?
+
+    init() {
+        let stored = UserDefaults.standard.string(forKey: "serverURL") ?? "https://notes.example.com"
+        serverURLString = stored
+        api = APIClient(baseURL: URL(string: stored) ?? URL(string: "https://notes.example.com")!)
+        if let secret = KeychainStore.get(account: "master-secret") {
+            masterSecret = secret
+        }
+    }
+
+    var preferredColorScheme: ColorScheme? {
+        switch theme {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    func applyServerURL() {
+        let trimmed = serverURLString.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        serverURLString = trimmed
+        if let url = URL(string: trimmed) {
+            api = APIClient(baseURL: url)
+        }
+    }
+
+    func boot() async {
+        applyServerURL()
+        do {
+            let instance: InstancePublic = try await api.get("/api/instance")
+            settings = InstanceSettings(
+                appName: instance.appName,
+                displayName: instance.displayName,
+                dateFormat: instance.dateFormat,
+                theme: instance.theme,
+                publicNotesEnabled: instance.publicNotesEnabled,
+                defaultCollectionName: instance.defaultCollectionName
+            )
+            needsSetup = instance.needsSetup
+            let session: SessionInfo = try await api.get("/api/auth/session")
+            authenticated = session.authenticated
+            needsSetup = session.needsSetup
+            displayName = session.displayName
+            if let key = session.masterPublicKey {
+                masterPublicKey = try? Bytes.base64URLDecode(key)
+            }
+            if let remote = session.settings { settings = remote }
+            if authenticated {
+                if masterSecret == nil {
+                    showingUnlock = true
+                    unlocked = false
+                } else {
+                    unlocked = true
+                    try await loadWorkspace()
+                }
+            }
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    func loadWorkspace() async throws {
+        struct CollectionsResponse: Decodable { var collections: [CollectionRecord] }
+        struct NotesResponse: Decodable { var notes: [NoteRecord] }
+        let collectionsResponse: CollectionsResponse = try await api.get("/api/collections")
+        let notesResponse: NotesResponse = try await api.get("/api/notes")
+        collections = collectionsResponse.collections
+        notes = notesResponse.notes
+        try unlockCollections()
+        try decryptAllNotes()
+    }
+
+    func unlockCollections() throws {
+        guard let masterSecret else { return }
+        collectionDeks.removeAll()
+        collectionSecrets.removeAll()
+        for collection in collections {
+            let dek = try HybridCrypto.unwrapKeyWithSecret(recipientSecret: masterSecret, wrapped: collection.wrappedDek)
+            let secret = try HybridCrypto.aesGcmDecrypt(key: dek, blob: collection.wrappedPrivateKey)
+            collectionDeks[collection.id] = dek
+            collectionSecrets[collection.id] = secret
+        }
+    }
+
+    func decryptAllNotes() throws {
+        guard let masterSecret else { return }
+        var next: [String: DecryptedNote] = [:]
+        for note in notes {
+            guard let dek = collectionDeks[note.collectionId], let secret = collectionSecrets[note.collectionId] else { continue }
+            do {
+                let payload = try NoteCrypto.decryptNote(
+                    envelope: note.envelope,
+                    blob: AesGcmBlob(iv: note.iv, ciphertext: note.ciphertext),
+                    dek: dek,
+                    collectionSecret: secret,
+                    masterSecret: masterSecret
+                )
+                next[note.id] = DecryptedNote(
+                    id: note.id,
+                    collectionId: note.collectionId,
+                    title: payload.title,
+                    markdown: payload.markdown,
+                    tags: payload.tags,
+                    shortSlug: note.shortSlug,
+                    isPublic: note.isPublic,
+                    createdAt: note.createdAt,
+                    updatedAt: note.updatedAt
+                )
+            } catch {
+                continue
+            }
+        }
+        decrypted = next
+    }
+
+    var visibleNotes: [DecryptedNote] {
+        var items = decrypted.values.sorted { $0.updatedAt > $1.updatedAt }
+        if selectedCollectionId != "all" {
+            items = items.filter { $0.collectionId == selectedCollectionId }
+        }
+        if let selectedTag {
+            items = items.filter { $0.tags.contains(selectedTag) }
+        }
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !q.isEmpty {
+            items = items.filter {
+                $0.title.lowercased().contains(q) || $0.markdown.lowercased().contains(q) || $0.tags.joined(separator: " ").lowercased().contains(q)
+            }
+        }
+        return items
+    }
+
+    var pagedNotes: [DecryptedNote] {
+        let items = visibleNotes
+        let pageCount = max(1, Int(ceil(Double(items.count) / Double(notesPageSize))))
+        listPage = min(max(1, listPage), pageCount)
+        let start = (listPage - 1) * notesPageSize
+        return Array(items.dropFirst(start).prefix(notesPageSize))
+    }
+
+    var allTags: [String] {
+        Array(Set(decrypted.values.flatMap(\.tags))).sorted()
+    }
+
+    func selectNote(_ id: String) {
+        persistTask?.cancel()
+        selectedNoteId = id
+        guard let note = decrypted[id] else { return }
+        draftTitle = note.title
+        draftMarkdown = note.markdown
+        draftTags = note.tags
+        draftSlug = note.shortSlug ?? ""
+        draftCollectionId = note.collectionId
+        saveState = .idle
+    }
+
+    func startNewNote() {
+        selectedNoteId = "new"
+        draftTitle = ""
+        draftMarkdown = ""
+        draftTags = []
+        draftSlug = ""
+        draftCollectionId = selectedCollectionId == "all" ? (collections.first?.id ?? "") : selectedCollectionId
+        saveState = .idle
+    }
+
+    func markDirty() {
+        saveState = .unsaved
+        persistTask?.cancel()
+        persistTask = Task {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            await persistDraft()
+        }
+    }
+
+    func persistDraft() async {
+        guard selectedNoteId != nil else { return }
+        guard let dek = collectionDeks[draftCollectionId] else {
+            status = "Collection key unavailable."
+            return
+        }
+        saveState = .saving
+        let payload = NotePayload(
+            title: draftTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled" : draftTitle.trimmingCharacters(in: .whitespacesAndNewlines),
+            markdown: draftMarkdown,
+            tags: draftTags
+        )
+        do {
+            let encrypted = try NoteCrypto.encryptNote(dek: dek, payload: payload)
+            struct NoteWrap: Decodable { var note: NoteRecord }
+            let body: [String: Any] = [
+                "collectionId": draftCollectionId,
+                "ciphertext": encrypted.blob.ciphertext,
+                "iv": encrypted.blob.iv,
+                "envelope": ["kind": "dek", "alg": "AES-256-GCM"],
+                "shortSlug": draftSlug.isEmpty ? NSNull() : draftSlug,
+            ]
+            let data = try JSONSerialization.data(withJSONObject: body)
+            let saved: NoteWrap
+            if selectedNoteId == "new" {
+                saved = try await api.send("/api/notes", method: "POST", body: data)
+                selectedNoteId = saved.note.id
+            } else {
+                saved = try await api.send("/api/notes/\(selectedNoteId!)", method: "PATCH", body: data)
+            }
+            notes.removeAll { $0.id == saved.note.id }
+            notes.insert(saved.note, at: 0)
+            decrypted[saved.note.id] = DecryptedNote(
+                id: saved.note.id,
+                collectionId: draftCollectionId,
+                title: payload.title,
+                markdown: payload.markdown,
+                tags: payload.tags,
+                shortSlug: saved.note.shortSlug,
+                isPublic: saved.note.isPublic,
+                createdAt: saved.note.createdAt,
+                updatedAt: saved.note.updatedAt
+            )
+            saveState = .saved
+            status = ""
+        } catch {
+            saveState = .unsaved
+            status = error.localizedDescription
+        }
+    }
+
+    func deleteSelectedNote() async {
+        guard let id = selectedNoteId, id != "new" else { return }
+        do {
+            try await api.sendEmpty("/api/notes/\(id)", method: "DELETE")
+            selectedNoteId = nil
+            try await loadWorkspace()
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    func togglePublish() async {
+        await persistDraft()
+        guard let id = selectedNoteId, id != "new", let note = notes.first(where: { $0.id == id }) else { return }
+        do {
+            if note.isPublic {
+                try await api.sendEmpty("/api/notes/\(id)/unpublish", method: "POST")
+            } else {
+                let html = (try? AttributedString(markdown: draftMarkdown)).map { String($0.characters) } ?? draftMarkdown
+                let body: [String: Any] = [
+                    "title": draftTitle.isEmpty ? "Untitled" : draftTitle,
+                    "markdown": draftMarkdown,
+                    "html": html,
+                    "excerpt": String(draftMarkdown.prefix(180)),
+                    "shortSlug": draftSlug,
+                ]
+                let _: OkResponse = try await api.send("/api/notes/\(id)/publish", method: "POST", body: try JSONSerialization.data(withJSONObject: body))
+            }
+            try await loadWorkspace()
+            if let refreshed = decrypted[id] { selectNote(refreshed.id) }
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    func runSetup(appName: String, displayName: String, dateFormat: String, theme: String, defaultCollection: String, publicNotes: Bool, passphrase: String, passkeyName: String) async {
+        do {
+            status = "Waiting for passkey…"
+            struct OptionsResponse: Decodable { var challengeId: String; var options: WebAuthnOptions }
+            let options: OptionsResponse = try await api.sendJSON("/api/setup/register/options", method: "POST", body: ["displayName": displayName, "appName": appName])
+            let attestation = try await passkeys.register(options: options.options)
+            let master = try HybridCrypto.generateHybridKeypair()
+            let wrapped = try HybridCrypto.wrapPrivateKeyWithPassphrase(secretKey: master.secretKey, passphrase: passphrase)
+            let body: [String: Any] = [
+                "challengeId": options.challengeId,
+                "attestation": attestation,
+                "masterPublicKey": Bytes.base64URLEncode(master.publicKey),
+                "recoveryWrappedPrivateKey": [
+                    "v": wrapped.v, "kdf": wrapped.kdf, "iterations": wrapped.iterations,
+                    "salt": wrapped.salt, "iv": wrapped.iv, "ciphertext": wrapped.ciphertext,
+                ],
+                "passkeyName": passkeyName,
+                "settings": [
+                    "appName": appName,
+                    "dateFormat": dateFormat,
+                    "theme": theme,
+                    "publicNotesEnabled": publicNotes,
+                    "defaultCollectionName": defaultCollection,
+                ],
+            ]
+            struct SetupDone: Decodable { var settings: InstanceSettings }
+            let _: SetupDone = try await api.send("/api/setup/complete", method: "POST", body: try JSONSerialization.data(withJSONObject: body))
+            try KeychainStore.set(master.secretKey, account: "master-secret")
+            masterSecret = master.secretKey
+            masterPublicKey = master.publicKey
+            authenticated = true
+            needsSetup = false
+            unlocked = true
+            try await seedDefaultCollections(masterPublic: master.publicKey, publicNotes: publicNotes, defaultCollection: defaultCollection)
+            try await loadWorkspace()
+            status = ""
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    func seedDefaultCollections(masterPublic: Data, publicNotes: Bool, defaultCollection: String) async throws {
+        for item in defaultCollections {
+            let keys = try NoteCrypto.createCollectionKeys(masterPublic: masterPublic)
+            let body: [String: Any] = [
+                "name": item.name,
+                "slug": item.slug,
+                "description": item.description,
+                "publicEnabled": publicNotes && item.slug == "blog",
+                "wrappedDek": wrappedDict(keys.wrappedDek),
+                "publicKey": keys.publicKey,
+                "wrappedPrivateKey": ["iv": keys.wrappedPrivateKey.iv, "ciphertext": keys.wrappedPrivateKey.ciphertext],
+            ]
+            struct Created: Decodable { var collection: CollectionRecord }
+            let _: Created = try await api.send("/api/collections", method: "POST", body: try JSONSerialization.data(withJSONObject: body))
+        }
+        if !defaultCollections.contains(where: { $0.name.lowercased() == defaultCollection.lowercased() }) {
+            try await createCollection(name: defaultCollection)
+        }
+    }
+
+    func login() async {
+        do {
+            status = "Waiting for passkey…"
+            struct OptionsResponse: Decodable { var challengeId: String; var options: WebAuthnOptions }
+            let options: OptionsResponse = try await api.send("/api/auth/login/options", method: "POST", body: Data("{}".utf8))
+            let assertion = try await passkeys.authenticate(options: options.options)
+            let body: [String: Any] = ["challengeId": options.challengeId, "assertion": assertion]
+            struct Ok: Decodable { var ok: Bool }
+            let _: Ok = try await api.send("/api/auth/login/verify", method: "POST", body: try JSONSerialization.data(withJSONObject: body))
+            authenticated = true
+            if masterSecret == nil {
+                showingUnlock = true
+            } else {
+                unlocked = true
+                try await loadWorkspace()
+            }
+            status = ""
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    func unlockWithPassphrase(_ passphrase: String) async {
+        do {
+            struct Recovery: Decodable { var recoveryWrappedPrivateKey: PassphraseWrap }
+            let material: Recovery = try await api.get("/api/keys/recovery")
+            let secret = try HybridCrypto.unwrapPrivateKeyWithPassphrase(wrapped: material.recoveryWrappedPrivateKey, passphrase: passphrase)
+            try KeychainStore.set(secret, account: "master-secret")
+            masterSecret = secret
+            showingUnlock = false
+            unlocked = true
+            try await loadWorkspace()
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    func completeEnrollment(token: String, wrapKey: String?, deviceName: String) async {
+        do {
+            status = "Waiting for passkey…"
+            struct OptionsResponse: Decodable { var challengeId: String; var options: WebAuthnOptions }
+            let options: OptionsResponse = try await api.sendJSON("/api/enroll/register/options", method: "POST", body: ["token": token])
+            let attestation = try await passkeys.register(options: options.options)
+            let body: [String: Any] = [
+                "token": token,
+                "challengeId": options.challengeId,
+                "attestation": attestation,
+                "name": deviceName,
+            ]
+            struct Enrolled: Decodable { var wrappedMasterKey: AesGcmBlob }
+            let completed: Enrolled = try await api.send("/api/enroll/complete", method: "POST", body: try JSONSerialization.data(withJSONObject: body))
+            authenticated = true
+            enrollToken = nil
+            enrollWrapKey = nil
+            if let wrapKey, let key = try? Bytes.base64URLDecode(wrapKey) {
+                let secret = try HybridCrypto.aesGcmDecrypt(key: key, blob: completed.wrappedMasterKey)
+                try KeychainStore.set(secret, account: "master-secret")
+                masterSecret = secret
+                unlocked = true
+                try await loadWorkspace()
+            } else {
+                showingUnlock = true
+            }
+            status = ""
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    func createEnrollmentInvite() async throws -> (link: String, token: String, id: String) {
+        guard let masterSecret else { throw APIClientError.http(400, "Unlock this device before adding another.") }
+        let wrapKey = HybridCrypto.generateDek()
+        let wrapped = try HybridCrypto.aesGcmEncrypt(key: wrapKey, plaintext: masterSecret)
+        struct Created: Decodable { var id: String; var token: String; var expiresAt: Double }
+        let created: Created = try await api.send(
+            "/api/auth/enrollments",
+            method: "POST",
+            body: try JSONSerialization.data(withJSONObject: [
+                "wrappedMasterKey": ["iv": wrapped.iv, "ciphertext": wrapped.ciphertext],
+            ])
+        )
+        let wrapB64 = Bytes.base64URLEncode(wrapKey)
+        let origin = serverURLString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let link = "\(origin)/enroll?token=\(created.token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? created.token)#k=\(wrapB64)"
+        return (link, created.token, created.id)
+    }
+
+    func logout() async {
+        try? await api.sendEmpty("/api/auth/logout", method: "POST")
+        api.clearCookies()
+        authenticated = false
+        unlocked = false
+        showingSettings = false
+    }
+
+    func createCollection(name: String) async throws {
+        guard let masterPublicKey else { throw APIClientError.http(400, "Vault is locked") }
+        let keys = try NoteCrypto.createCollectionKeys(masterPublic: masterPublicKey)
+        let body: [String: Any] = [
+            "name": name,
+            "wrappedDek": wrappedDict(keys.wrappedDek),
+            "publicKey": keys.publicKey,
+            "wrappedPrivateKey": ["iv": keys.wrappedPrivateKey.iv, "ciphertext": keys.wrappedPrivateKey.ciphertext],
+        ]
+        struct Created: Decodable { var collection: CollectionRecord }
+        let _: Created = try await api.send("/api/collections", method: "POST", body: try JSONSerialization.data(withJSONObject: body))
+        try await loadWorkspace()
+    }
+
+    func updateCollection(_ collection: CollectionRecord) async throws {
+        struct Updated: Decodable { var collection: CollectionRecord }
+        let _: Updated = try await api.sendJSON(
+            "/api/collections/\(collection.id)",
+            method: "PATCH",
+            body: CollectionPatch(name: collection.name, slug: collection.slug, description: collection.description, publicEnabled: collection.publicEnabled)
+        )
+        try await loadWorkspace()
+    }
+
+    func attach(data: Data, filename: String, contentType: String) async {
+        await persistDraft()
+        guard let noteId = selectedNoteId, noteId != "new", let dek = collectionDeks[draftCollectionId] else {
+            status = "Save the note before attaching files."
+            return
+        }
+        do {
+            let encrypted = try NoteCrypto.encryptAttachment(dek: dek, bytes: data, filename: filename)
+            var form = MultipartForm()
+            form.addField("collectionId", draftCollectionId)
+            form.addField("noteId", noteId)
+            form.addField("filenameCiphertext", encrypted.nameBlob.ciphertext)
+            form.addField("filenameIv", encrypted.nameBlob.iv)
+            form.addField("contentType", contentType)
+            form.addField("iv", encrypted.fileBlob.iv)
+            form.addField("envelope", #"{"kind":"dek","alg":"AES-256-GCM"}"#)
+            let cipher = try Bytes.base64URLDecode(encrypted.fileBlob.ciphertext)
+            form.addFile("file", filename: "blob.bin", contentType: "application/octet-stream", data: cipher)
+            let id = try await api.uploadAttachment(form: form)
+            let markdown = Formatting.attachmentMarkdown(filename: filename, id: id, contentType: contentType)
+            draftMarkdown = draftMarkdown.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n\(markdown)\n"
+            await persistDraft()
+        } catch {
+            status = error.localizedDescription
+        }
+    }
+
+    func downloadAttachment(id: String) async throws -> (data: Data, filename: String, contentType: String) {
+        guard let masterSecret else { throw APIClientError.http(401, "Vault is locked.") }
+        let payload: AttachmentPayload = try await api.get("/api/attachments/\(id)")
+        guard let dek = collectionDeks[payload.collectionId], let secret = collectionSecrets[payload.collectionId] else {
+            throw APIClientError.http(400, "Collection key unavailable.")
+        }
+        let bytes = try NoteCrypto.decryptAttachment(
+            envelope: payload.envelope,
+            dek: dek,
+            collectionSecret: secret,
+            masterSecret: masterSecret,
+            iv: payload.iv,
+            ciphertextBase64: payload.ciphertextBase64
+        )
+        let filename = (try? NoteCrypto.decryptAttachmentFilename(
+            envelope: payload.envelope,
+            dek: dek,
+            collectionSecret: secret,
+            masterSecret: masterSecret,
+            iv: payload.filenameIv,
+            ciphertext: payload.filenameCiphertext
+        )) ?? "attachment"
+        return (bytes, filename, payload.contentType)
+    }
+
+    private func wrappedDict(_ wrapped: WrappedKey) -> [String: Any] {
+        [
+            "v": wrapped.v,
+            "kemCiphertext": wrapped.kemCiphertext,
+            "x25519EphemeralPublic": wrapped.x25519EphemeralPublic,
+            "iv": wrapped.iv,
+            "ciphertext": wrapped.ciphertext,
+        ]
+    }
+}
+
+struct InstancePublic: Decodable {
+    var needsSetup: Bool
+    var appName: String
+    var displayName: String?
+    var dateFormat: String
+    var theme: String
+    var publicNotesEnabled: Bool
+    var defaultCollectionName: String
+}
+
+struct OkResponse: Decodable { var ok: Bool? }
+
+struct CollectionPatch: Encodable {
+    var name: String
+    var slug: String
+    var description: String
+    var publicEnabled: Bool
+}
