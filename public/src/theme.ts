@@ -1,4 +1,4 @@
-import { parseThemePreference, type ThemePreference } from "../shared/instance";
+import { parseThemePreference, type ThemePreference } from "../../src/shared/instance";
 
 export const THEME_STORAGE_KEY = "d1-notes-theme";
 

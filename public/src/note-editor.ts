@@ -1,7 +1,7 @@
 import { Crepe } from "@milkdown/crepe";
 import "@milkdown/crepe/theme/common/style.css";
 import "@milkdown/crepe/theme/frame.css";
-import { isSafeEditorHref, parseAttachmentHref } from "../shared/attachments";
+import { isSafeEditorHref, parseAttachmentHref } from "../../src/shared/attachments";
 
 export interface NoteEditorHandlers {
   onChange: (markdown: string) => void;

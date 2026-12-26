@@ -10,3 +10,7 @@ worker-configuration.d.ts
 wrangler.local.jsonc
 wrangler.local.json
 wrangler.local.toml
+client/**/xcuserdata/
+client/**/DerivedData/
+client/**/*.xcuserstate
+client/.build/

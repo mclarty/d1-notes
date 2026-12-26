@@ -15,9 +15,9 @@ import {
   aesGcmEncrypt,
   type AesGcmBlob,
   type WrappedKey,
-} from "../shared/crypto";
-import { base64ToBytes, bytesToBase64, bytesToBase64Url, base64UrlToBytes, toArrayBuffer } from "../shared/bytes";
-import type { NoteEnvelope, NotePayload } from "../shared/types";
+} from "../../src/shared/crypto";
+import { base64ToBytes, bytesToBase64, bytesToBase64Url, base64UrlToBytes, toArrayBuffer } from "../../src/shared/bytes";
+import type { NoteEnvelope, NotePayload } from "../../src/shared/types";
 import { kvGet, kvSet } from "./idb";
 
 const DEVICE_KEY = "device-aes";
