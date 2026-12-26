@@ -85,15 +85,21 @@ final class NoteListSwipeUITests: XCTestCase {
     }
 
     private func noteRow() -> XCUIElement {
-        let identified = element("note-note-receipt")
-        if identified.exists { return identified }
-        return app.staticTexts["Coffee receipt"]
+        let cells = app.cells.containing(.staticText, identifier: "Coffee receipt")
+        if cells.firstMatch.exists { return cells.firstMatch }
+        let identified = app.descendants(matching: .any).matching(identifier: "note-note-receipt")
+        for index in 0..<identified.count {
+            let candidate = identified.element(boundBy: index)
+            if candidate.isHittable { return candidate }
+        }
+        if identified.firstMatch.exists { return identified.firstMatch }
+        return app.staticTexts["Coffee receipt"].firstMatch
     }
 
     private func swipeButton(_ title: String, identifier: String) -> XCUIElement {
-        let identified = element(identifier)
-        if identified.exists { return identified }
-        return app.buttons[title]
+        let identified = app.descendants(matching: .any).matching(identifier: identifier)
+        if identified.firstMatch.exists { return identified.firstMatch }
+        return app.buttons[title].firstMatch
     }
 
     private func revealSidebarIfNeeded() {
