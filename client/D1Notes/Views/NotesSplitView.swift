@@ -15,6 +15,7 @@ struct NotesSplitView: View {
         } detail: {
             NoteEditorView()
         }
+        .navigationSplitViewStyle(.balanced)
         .searchable(text: $model.query, prompt: "Search notes")
         .sheet(isPresented: $model.showingSettings) {
             SettingsView()
@@ -28,15 +29,21 @@ struct SidebarView: View {
     var body: some View {
         List {
             Section("Collections") {
-                Button("All notes") {
+                Button {
                     model.selectedCollectionId = "all"
                     model.listPage = 1
+                } label: {
+                    Label("All notes", systemImage: "tray.full")
                 }
+                .foregroundStyle(model.selectedCollectionId == "all" ? Color.accentColor : Color.primary)
                 ForEach(model.collections) { collection in
-                    Button(collection.name) {
+                    Button {
                         model.selectedCollectionId = collection.id
                         model.listPage = 1
+                    } label: {
+                        Label(collection.name, systemImage: "folder")
                     }
+                    .foregroundStyle(model.selectedCollectionId == collection.id ? Color.accentColor : Color.primary)
                 }
             }
             Section("Tags") {
@@ -44,14 +51,17 @@ struct SidebarView: View {
                     Text("No tags yet.").foregroundStyle(.secondary)
                 }
                 ForEach(model.allTags, id: \.self) { tag in
-                    Button("#\(tag)") {
+                    Button {
                         model.selectedTag = model.selectedTag == tag ? nil : tag
                         model.listPage = 1
+                    } label: {
+                        Label("#\(tag)", systemImage: "tag")
                     }
                     .foregroundStyle(model.selectedTag == tag ? Color.accentColor : Color.primary)
                 }
             }
         }
+        .listStyle(.insetGrouped)
         .navigationTitle(model.settings.appName)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -80,24 +90,31 @@ struct NoteListView: View {
                 }
             }
             ForEach(model.pagedNotes) { note in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(note.title.isEmpty ? "Untitled" : note.title).font(.headline)
-                        Spacer()
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(note.title.isEmpty ? "Untitled" : note.title)
+                            .font(.headline)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
                         Text(Formatting.compactRelative(note.updatedAt))
-                            .font(.caption)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
                             .background(.quaternary, in: Capsule())
                     }
-                    Text(Formatting.excerpt(note.markdown)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    Text(Formatting.excerpt(note.markdown))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                     Text(Formatting.displayDate(note.updatedAt, preference: model.dateFormat))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.tertiary)
                 }
+                .padding(.vertical, 4)
                 .tag(note.id)
             }
         }
+        .listStyle(.insetGrouped)
         .navigationTitle(listTitle)
         .toolbar {
             ToolbarItemGroup(placement: .bottomBar) {
@@ -106,6 +123,7 @@ struct NoteListView: View {
                 Spacer()
                 Text("Page \(model.listPage)")
                     .font(.caption)
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Button("Next") { model.listPage += 1 }
                     .disabled(model.listPage * notesPageSize >= model.visibleNotes.count)
@@ -113,7 +131,7 @@ struct NoteListView: View {
         }
         .overlay {
             if model.visibleNotes.isEmpty {
-                ContentUnavailableView("No notes yet", systemImage: "note.text")
+                ContentUnavailableView("No notes yet", systemImage: "note.text", description: Text("Create a note to start writing."))
             }
         }
     }
