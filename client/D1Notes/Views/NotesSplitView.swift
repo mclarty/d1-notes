@@ -98,6 +98,12 @@ struct SidebarView: View {
 
     var body: some View {
         List {
+            if !model.status.isEmpty {
+                StatusBanner(text: model.status)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                    .accessibilityIdentifier("collections-refresh-status")
+            }
             Section("Collections") {
                 Button {
                     model.selectedCollectionId = "all"
@@ -141,6 +147,9 @@ struct SidebarView: View {
         .listStyle(.insetGrouped)
         .navigationTitle(model.settings.appName)
         .accessibilityIdentifier("collections-sidebar")
+        .refreshable {
+            await model.refreshCollections()
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("New Note", systemImage: "square.and.pencil") {
@@ -314,29 +323,15 @@ struct NoteListView: View {
                 }
             }
         }
-        .overlay {
-            if model.visibleNotes.isEmpty {
-                ContentUnavailableView {
-                    Label(emptyTitle, systemImage: "note.text")
-                } description: {
-                    Text(emptyDescription)
-                } actions: {
-                    Button("New Note") {
-                        if let onCreateNote {
-                            onCreateNote()
-                        } else {
-                            model.startNewNote()
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-            }
-        }
     }
 
     private var compactList: some View {
         List {
+            refreshStatusRow
             tagFilterChip
+            if model.visibleNotes.isEmpty {
+                emptyNotesRow
+            }
             ForEach(model.pagedNotes) { note in
                 Button {
                     model.selectNote(note.id)
@@ -362,6 +357,9 @@ struct NoteListView: View {
                 ))
             }
         }
+        .refreshable {
+            await model.refreshNotes()
+        }
     }
 
     private var selectableList: some View {
@@ -369,7 +367,11 @@ struct NoteListView: View {
             get: { model.selectedNoteId },
             set: { if let id = $0 { model.selectNote(id) } }
         )) {
+            refreshStatusRow
             tagFilterChip
+            if model.visibleNotes.isEmpty {
+                emptyNotesRow
+            }
             ForEach(model.pagedNotes) { note in
                 NoteRowView(note: note, dateFormat: model.dateFormat)
                     .tag(note.id)
@@ -389,6 +391,38 @@ struct NoteListView: View {
                     ))
             }
         }
+        .refreshable {
+            await model.refreshNotes()
+        }
+    }
+
+    @ViewBuilder
+    private var refreshStatusRow: some View {
+        if !model.status.isEmpty {
+            StatusBanner(text: model.status)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+                .accessibilityIdentifier("notes-refresh-status")
+        }
+    }
+
+    private var emptyNotesRow: some View {
+        ContentUnavailableView {
+            Label(emptyTitle, systemImage: "note.text")
+        } description: {
+            Text(emptyDescription)
+        } actions: {
+            Button("New Note") {
+                if let onCreateNote {
+                    onCreateNote()
+                } else {
+                    model.startNewNote()
+                }
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     @ViewBuilder

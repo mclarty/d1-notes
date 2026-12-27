@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct D1NotesApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model = AppModel()
 
     var body: some Scene {
@@ -14,6 +15,12 @@ struct D1NotesApp: App {
                         model.enrollToken = parsed.token
                         model.enrollWrapKey = parsed.wrapKey
                     }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    model.handleScenePhase(phase)
+                }
+                .task {
+                    model.handleScenePhase(scenePhase)
                 }
         }
     }
