@@ -66,7 +66,7 @@ The Worker never receives the plaintext master key.
 
 ## Feature parity
 
-The app covers passkey sign-in, recovery unlock, collections, notes, a live rich Markdown editor, tags, search, pagination, pull-to-refresh on the collections and notes lists, encrypted attachments from Photos or Files, public sharing, Markdown copy / Share Sheet / AirPrint, API tokens, instance settings, and enrollment invites.
+The app covers passkey sign-in, recovery unlock, collections, notes, a live rich Markdown editor, tags, search, pagination, pull-to-refresh on the collections and notes lists, silent foreground refresh when the app becomes active, encrypted attachments from Photos or Files, public sharing, Markdown copy / Share Sheet / AirPrint, API tokens, instance settings, and enrollment invites.
 
 Collection delete is not exposed because the Worker API does not provide it.
 
@@ -77,7 +77,7 @@ cd client
 xcodebuild test -scheme D1Notes -destination 'platform=iOS Simulator,name=iPhone 16' -quiet
 ```
 
-`D1NotesTests` decrypts fixtures produced by the PWA WebCrypto helpers, including collection DEK wraps, recovery-passphrase wraps, enrollment blobs, and KEM note envelopes, covers the live Markdown highlighter and GFM table parser, checks API token row revoke/revoked presentation, and checks that a failed pull-to-refresh keeps already-loaded notes and the active search/tag filter. `D1NotesUITests` launches with `-UITesting` and checks compact iPhone drilldown, the single live Markdown editor with no Edit/Preview tabs, rendered Markdown tables, saving note edits, Settings collections/passkeys/API tokens, notes-list swipe actions that mirror the note view, and pull-to-refresh that keeps drilldown, tag filters, and swipe actions working.
+`D1NotesTests` decrypts fixtures produced by the PWA WebCrypto helpers, including collection DEK wraps, recovery-passphrase wraps, enrollment blobs, and KEM note envelopes, covers the live Markdown highlighter and GFM table parser, checks API token row revoke/revoked presentation, and checks that failed pull-to-refresh or silent refresh keeps already-loaded notes, the active search/tag filter, and any unsaved editor buffer. `D1NotesUITests` launches with `-UITesting` and checks compact iPhone drilldown, the single live Markdown editor with no Edit/Preview tabs, rendered Markdown tables, saving note edits, Settings collections/passkeys/API tokens, notes-list swipe actions that mirror the note view, and pull-to-refresh that keeps drilldown, tag filters, and swipe actions working.
 
 ## Publishing
 

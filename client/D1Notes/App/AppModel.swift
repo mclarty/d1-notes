@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SwiftUI
 import UIKit
 
@@ -56,6 +57,16 @@ final class AppModel {
     var showingUnlock = false
 
     private var persistTask: Task<Void, Never>?
+    private var periodicRefreshTask: Task<Void, Never>?
+    private var activeRefreshTask: Task<Void, Never>?
+    private var refreshScheduler = WorkspaceRefreshScheduler()
+    private var isSceneActive = false
+    private let refreshLogger = Logger(subsystem: "me.mclarty.d1notes", category: "refresh")
+
+    var hasUnsavedEditorChanges: Bool {
+        guard selectedNoteId != nil else { return false }
+        return selectedNoteId == "new" || saveState == .unsaved || saveState == .saving
+    }
 
     init() {
         let stored = UserDefaults.standard.string(forKey: "serverURL") ?? "https://notes.example.com"
@@ -236,6 +247,7 @@ final class AppModel {
                 } else {
                     unlocked = true
                     try await loadWorkspace()
+                    await workspaceDidBecomeAvailable()
                 }
             }
         } catch {
@@ -252,6 +264,7 @@ final class AppModel {
         notes = notesResponse.notes
         try unlockCollections()
         try decryptAllNotes()
+        refreshScheduler.markSuccess()
     }
 
     func unlockCollections() throws {
@@ -300,7 +313,102 @@ final class AppModel {
     /// Reloads collections from the server. Existing collections and notes stay
     /// in place if the request or key unwrap fails.
     func refreshCollections() async {
-        if UITesting.isEnabled { return }
+        await waitForActiveRefresh()
+        await runTrackedRefresh {
+            await self.refreshCollectionsNow(silent: false)
+        }
+    }
+
+    /// Reloads notes for the current collection from the server while keeping
+    /// the active search text, tag filter, collection, and page.
+    func refreshNotes() async {
+        await waitForActiveRefresh()
+        await runTrackedRefresh {
+            await self.refreshNotesNow(silent: false)
+        }
+    }
+
+    func handleScenePhase(_ phase: ScenePhase) {
+        switch phase {
+        case .active:
+            isSceneActive = true
+            startPeriodicRefreshLoop()
+            Task { await refreshWorkspaceIfNeeded() }
+        case .inactive, .background:
+            isSceneActive = false
+            stopPeriodicRefreshLoop()
+        @unknown default:
+            break
+        }
+    }
+
+    /// Silent refresh used when the app returns to the foreground or the
+    /// periodic timer fires. Failures stay quiet and never clear loaded data.
+    func refreshWorkspaceIfNeeded(now: Date = Date()) async {
+        guard !UITesting.isEnabled else { return }
+        guard authenticated, unlocked, masterSecret != nil else { return }
+        guard activeRefreshTask == nil else { return }
+        guard refreshScheduler.shouldStartSilentRefresh(now: now) else { return }
+        await runTrackedRefresh {
+            let collectionsOK = await self.refreshCollectionsNow(silent: true)
+            let notesOK = await self.refreshNotesNow(silent: true)
+            if collectionsOK || notesOK {
+                self.refreshScheduler.markSuccess(now: now)
+            }
+        }
+    }
+
+    func silentRefreshDecision(now: Date = Date()) -> Bool {
+        refreshScheduler.shouldStartSilentRefresh(now: now)
+    }
+
+    func markRefreshSuccessForTesting(now: Date = Date()) {
+        refreshScheduler.markSuccess(now: now)
+    }
+
+    private func workspaceDidBecomeAvailable() async {
+        guard isSceneActive else { return }
+        startPeriodicRefreshLoop()
+        await refreshWorkspaceIfNeeded()
+    }
+
+    private func startPeriodicRefreshLoop() {
+        guard !UITesting.isEnabled else { return }
+        guard periodicRefreshTask == nil else { return }
+        periodicRefreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(WorkspaceRefreshScheduler.periodicInterval))
+                guard !Task.isCancelled else { return }
+                await self?.refreshWorkspaceIfNeeded()
+            }
+        }
+    }
+
+    private func stopPeriodicRefreshLoop() {
+        periodicRefreshTask?.cancel()
+        periodicRefreshTask = nil
+    }
+
+    private func waitForActiveRefresh() async {
+        await activeRefreshTask?.value
+    }
+
+    private func runTrackedRefresh(_ work: @escaping @MainActor () async -> Void) async {
+        let task = Task { @MainActor in
+            await work()
+        }
+        activeRefreshTask = task
+        refreshScheduler.inFlight = true
+        await task.value
+        if activeRefreshTask == task {
+            activeRefreshTask = nil
+            refreshScheduler.inFlight = false
+        }
+    }
+
+    @discardableResult
+    private func refreshCollectionsNow(silent: Bool) async -> Bool {
+        if UITesting.isEnabled { return true }
         let previousCollections = collections
         let previousDeks = collectionDeks
         let previousSecrets = collectionSecrets
@@ -317,20 +425,28 @@ final class AppModel {
                !collections.contains(where: { $0.id == selectedCollectionId }) {
                 selectedCollectionId = "all"
             }
-            status = ""
+            if !silent {
+                status = ""
+                refreshScheduler.markSuccess()
+            }
+            return true
         } catch {
             collections = previousCollections
             collectionDeks = previousDeks
             collectionSecrets = previousSecrets
             decrypted = previousDecrypted
-            if isRefreshCancellation(error) { return }
-            status = error.localizedDescription
+            if isRefreshCancellation(error) { return false }
+            if silent {
+                refreshLogger.error("Silent collections refresh failed: \(error.localizedDescription, privacy: .public)")
+            } else {
+                status = error.localizedDescription
+            }
+            return false
         }
     }
 
-    /// Reloads notes for the current collection from the server while keeping
-    /// the active search text, tag filter, collection, and page.
-    func refreshNotes() async {
+    @discardableResult
+    private func refreshNotesNow(silent: Bool) async -> Bool {
         let preservedQuery = query
         let preservedTag = selectedTag
         let preservedCollectionId = selectedCollectionId
@@ -341,7 +457,7 @@ final class AppModel {
             selectedCollectionId = preservedCollectionId
             listPage = preservedPage
         }
-        if UITesting.isEnabled { return }
+        if UITesting.isEnabled { return true }
         let previousNotes = notes
         let previousDecrypted = decrypted
         do {
@@ -353,12 +469,21 @@ final class AppModel {
                 collectionId: preservedCollectionId
             )
             try decryptAllNotes()
-            status = ""
+            if !silent {
+                status = ""
+                refreshScheduler.markSuccess()
+            }
+            return true
         } catch {
             notes = previousNotes
             decrypted = previousDecrypted
-            if isRefreshCancellation(error) { return }
-            status = error.localizedDescription
+            if isRefreshCancellation(error) { return false }
+            if silent {
+                refreshLogger.error("Silent notes refresh failed: \(error.localizedDescription, privacy: .public)")
+            } else {
+                status = error.localizedDescription
+            }
+            return false
         }
     }
 
@@ -642,6 +767,7 @@ final class AppModel {
             unlocked = true
             try await seedDefaultCollections(masterPublic: master.publicKey, publicNotes: publicNotes, defaultCollection: defaultCollection)
             try await loadWorkspace()
+            await workspaceDidBecomeAvailable()
             status = ""
         } catch {
             status = error.localizedDescription
@@ -683,6 +809,7 @@ final class AppModel {
             } else {
                 unlocked = true
                 try await loadWorkspace()
+                await workspaceDidBecomeAvailable()
             }
             status = ""
         } catch {
@@ -700,6 +827,7 @@ final class AppModel {
             showingUnlock = false
             unlocked = true
             try await loadWorkspace()
+            await workspaceDidBecomeAvailable()
         } catch {
             status = error.localizedDescription
         }
@@ -728,6 +856,7 @@ final class AppModel {
                 masterSecret = secret
                 unlocked = true
                 try await loadWorkspace()
+                await workspaceDidBecomeAvailable()
             } else {
                 showingUnlock = true
             }
@@ -756,6 +885,7 @@ final class AppModel {
     }
 
     func logout() async {
+        stopPeriodicRefreshLoop()
         try? await api.sendEmpty("/api/auth/logout", method: "POST")
         api.clearCookies()
         authenticated = false
@@ -955,6 +1085,24 @@ final class AppModel {
             "iv": wrapped.iv,
             "ciphertext": wrapped.ciphertext,
         ]
+    }
+}
+
+struct WorkspaceRefreshScheduler: Equatable {
+    static let minimumInterval: TimeInterval = 20
+    static let periodicInterval: TimeInterval = 60
+
+    var inFlight = false
+    var lastSuccess: Date?
+
+    func shouldStartSilentRefresh(now: Date = Date()) -> Bool {
+        if inFlight { return false }
+        guard let lastSuccess else { return true }
+        return now.timeIntervalSince(lastSuccess) >= Self.minimumInterval
+    }
+
+    mutating func markSuccess(now: Date = Date()) {
+        lastSuccess = now
     }
 }
 
