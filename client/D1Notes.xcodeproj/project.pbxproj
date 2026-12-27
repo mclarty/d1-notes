@@ -47,6 +47,8 @@
 		D9E0F102132435465768798A /* MarkdownTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0F102132435465768798A9B /* MarkdownTableView.swift */; };
 		F102132435465768798A9B0C /* MarkdownTableParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02132435465768798A9B0C1D /* MarkdownTableParserTests.swift */; };
 		132435465768798A9B0C1D2E /* MarkdownTableUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2435465768798A9B0C1D2E3F /* MarkdownTableUITests.swift */; };
+		A1B2C3D4E5F60718293A4B5D /* RefreshWorkspaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6E /* RefreshWorkspaceTests.swift */; };
+		C3D4E5F60718293A4B5C6D7F /* PullToRefreshUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F60718293A4B5C6D7E90 /* PullToRefreshUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -81,6 +83,8 @@
 		E0F102132435465768798A9B /* MarkdownTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownTableView.swift; sourceTree = "<group>"; };
 		02132435465768798A9B0C1D /* MarkdownTableParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownTableParserTests.swift; sourceTree = "<group>"; };
 		2435465768798A9B0C1D2E3F /* MarkdownTableUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownTableUITests.swift; sourceTree = "<group>"; };
+		B2C3D4E5F60718293A4B5C6E /* RefreshWorkspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshWorkspaceTests.swift; sourceTree = "<group>"; };
+		D4E5F60718293A4B5C6D7E90 /* PullToRefreshUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PullToRefreshUITests.swift; sourceTree = "<group>"; };
 		A11B22C33D44E55F60718293 /* SettingsCollectionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsCollectionsView.swift; sourceTree = "<group>"; };
 		C33D44E55F607182930A1B22 /* SettingsPasskeysView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPasskeysView.swift; sourceTree = "<group>"; };
 		E55F607182930A1B22C33D44 /* SettingsTokensView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTokensView.swift; sourceTree = "<group>"; };
@@ -145,6 +149,7 @@
 				68F68240B9A5ADCB68CCF313 /* CryptoInteropTests.swift */,
 				F60718293A4B5C6D7E8F9012 /* MarkdownHighlighterTests.swift */,
 				02132435465768798A9B0C1D /* MarkdownTableParserTests.swift */,
+				B2C3D4E5F60718293A4B5C6E /* RefreshWorkspaceTests.swift */,
 				182930A1B22C33D44E55F607 /* TokenRowStateTests.swift */,
 				CC271D52DC051726CD48F94F /* Fixtures */,
 			);
@@ -197,6 +202,7 @@
 				1FE490DBB1C8D639DE97DE41 /* NotesNavigationUITests.swift */,
 				18293A4B5C6D7E8F90123456 /* LiveMarkdownEditorUITests.swift */,
 				2435465768798A9B0C1D2E3F /* MarkdownTableUITests.swift */,
+				D4E5F60718293A4B5C6D7E90 /* PullToRefreshUITests.swift */,
 				30A1B22C33D44E55F6071829 /* SettingsUITests.swift */,
 				62B33C44D55E66F7182930A1 /* NoteListSwipeUITests.swift */,
 			);
@@ -432,6 +438,7 @@
 				53B8477781AB220B94261AA7 /* CryptoInteropTests.swift in Sources */,
 				E5F60718293A4B5C6D7E8F90 /* MarkdownHighlighterTests.swift in Sources */,
 				F102132435465768798A9B0C /* MarkdownTableParserTests.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5D /* RefreshWorkspaceTests.swift in Sources */,
 				2930A1B22C33D44E55F60718 /* TokenRowStateTests.swift in Sources */,
 				FC0D2CE114B6D0B6990713B7 /* pwa-crypto.json in Sources */,
 			);
@@ -444,6 +451,7 @@
 				FA8F94A3953742AF9A9E0900 /* NotesNavigationUITests.swift in Sources */,
 				0718293A4B5C6D7E8F901234 /* LiveMarkdownEditorUITests.swift in Sources */,
 				132435465768798A9B0C1D2E /* MarkdownTableUITests.swift in Sources */,
+				C3D4E5F60718293A4B5C6D7F /* PullToRefreshUITests.swift in Sources */,
 				0A1B22C33D44E55F60718293 /* SettingsUITests.swift in Sources */,
 				51A1B22C33D44E55F6071829 /* NoteListSwipeUITests.swift in Sources */,
 			);

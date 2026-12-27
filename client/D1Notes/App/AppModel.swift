@@ -297,6 +297,104 @@ final class AppModel {
         decrypted = next
     }
 
+    /// Reloads collections from the server. Existing collections and notes stay
+    /// in place if the request or key unwrap fails.
+    func refreshCollections() async {
+        if UITesting.isEnabled { return }
+        let previousCollections = collections
+        let previousDeks = collectionDeks
+        let previousSecrets = collectionSecrets
+        let previousDecrypted = decrypted
+        do {
+            struct CollectionsResponse: Decodable { var collections: [CollectionRecord] }
+            let response: CollectionsResponse = try await api.get("/api/collections")
+            let keys = try unlockedKeys(for: response.collections)
+            collections = response.collections
+            collectionDeks = keys.deks
+            collectionSecrets = keys.secrets
+            try decryptAllNotes()
+            if selectedCollectionId != "all",
+               !collections.contains(where: { $0.id == selectedCollectionId }) {
+                selectedCollectionId = "all"
+            }
+            status = ""
+        } catch {
+            collections = previousCollections
+            collectionDeks = previousDeks
+            collectionSecrets = previousSecrets
+            decrypted = previousDecrypted
+            if isRefreshCancellation(error) { return }
+            status = error.localizedDescription
+        }
+    }
+
+    /// Reloads notes for the current collection from the server while keeping
+    /// the active search text, tag filter, collection, and page.
+    func refreshNotes() async {
+        let preservedQuery = query
+        let preservedTag = selectedTag
+        let preservedCollectionId = selectedCollectionId
+        let preservedPage = listPage
+        defer {
+            query = preservedQuery
+            selectedTag = preservedTag
+            selectedCollectionId = preservedCollectionId
+            listPage = preservedPage
+        }
+        if UITesting.isEnabled { return }
+        let previousNotes = notes
+        let previousDecrypted = decrypted
+        do {
+            struct NotesResponse: Decodable { var notes: [NoteRecord] }
+            let response: NotesResponse = try await api.get(notesListPath(for: preservedCollectionId))
+            notes = Self.mergedNotes(
+                existing: notes,
+                incoming: response.notes,
+                collectionId: preservedCollectionId
+            )
+            try decryptAllNotes()
+            status = ""
+        } catch {
+            notes = previousNotes
+            decrypted = previousDecrypted
+            if isRefreshCancellation(error) { return }
+            status = error.localizedDescription
+        }
+    }
+
+    nonisolated static func mergedNotes(existing: [NoteRecord], incoming: [NoteRecord], collectionId: String) -> [NoteRecord] {
+        if collectionId == "all" { return incoming }
+        let kept = existing.filter { $0.collectionId != collectionId }
+        let refreshed = incoming.filter { $0.collectionId == collectionId }
+        return kept + refreshed
+    }
+
+    private func notesListPath(for collectionId: String) -> String {
+        if collectionId == "all" { return "/api/notes" }
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=?")
+        let encoded = collectionId.addingPercentEncoding(withAllowedCharacters: allowed) ?? collectionId
+        return "/api/notes?collectionId=\(encoded)"
+    }
+
+    private func unlockedKeys(for collections: [CollectionRecord]) throws -> (deks: [String: Data], secrets: [String: Data]) {
+        guard let masterSecret else { return ([:], [:]) }
+        var deks: [String: Data] = [:]
+        var secrets: [String: Data] = [:]
+        for collection in collections {
+            let dek = try HybridCrypto.unwrapKeyWithSecret(recipientSecret: masterSecret, wrapped: collection.wrappedDek)
+            let secret = try HybridCrypto.aesGcmDecrypt(key: dek, blob: collection.wrappedPrivateKey)
+            deks[collection.id] = dek
+            secrets[collection.id] = secret
+        }
+        return (deks, secrets)
+    }
+
+    private func isRefreshCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        return (error as? URLError)?.code == .cancelled
+    }
+
     var visibleNotes: [DecryptedNote] {
         var items = decrypted.values.sorted { $0.updatedAt > $1.updatedAt }
         if selectedCollectionId != "all" {
