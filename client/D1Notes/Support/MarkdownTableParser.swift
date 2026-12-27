@@ -31,7 +31,7 @@ struct MarkdownTable: Equatable {
     }
 
     func contains(utf16Offset: Int) -> Bool {
-        utf16Offset >= range.location && utf16Offset <= range.location + range.length
+        utf16Offset >= range.location && utf16Offset < range.location + range.length
     }
 
     func normalizedCells(for row: MarkdownTableRow) -> [MarkdownTableCell] {

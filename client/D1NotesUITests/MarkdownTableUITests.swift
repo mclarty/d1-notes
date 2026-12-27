@@ -20,16 +20,18 @@ final class MarkdownTableUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Item"].waitForExistence(timeout: 5) || app.staticTexts["Latte"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["Latte"].waitForExistence(timeout: 5), "Rendered table should show cell text instead of raw pipes")
 
-        table.tap()
         let body = editor()
         XCTAssertTrue(body.waitForExistence(timeout: 5))
         XCTAssertTrue((body.value as? String)?.contains("| Item | Qty | Price |") ?? false)
+        XCTAssertTrue((body.value as? String)?.contains("| **Latte** | 2 | $4.50 |") ?? false)
 
-        body.tap()
-        body.typeText("\nTable note.")
+        // Tap the end of the note so the inserted sentence cannot rewrite GFM rows.
+        body.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95)).tap()
+        body.typeText(" Table note.")
         RunLoop.current.run(until: Date().addingTimeInterval(1.4))
         XCTAssertTrue((editor().value as? String)?.contains("Table note.") ?? false)
         XCTAssertTrue((editor().value as? String)?.contains("| **Latte** | 2 | $4.50 |") ?? false)
+        XCTAssertTrue(element("markdown-table").waitForExistence(timeout: 5))
 
         if app.buttons["BackButton"].exists {
             app.buttons["BackButton"].tap()

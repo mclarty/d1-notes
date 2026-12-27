@@ -201,6 +201,7 @@ final class LiveMarkdownTextView: UITextView, UIGestureRecognizerDelegate {
         }
 
         renderedTables = tables.filter { $0.range.location != editingTableLocation }
+        applyAttributes(for: plainMarkdown)
         applyRenderedTableAppearance()
         syncTableViews()
         layoutTableOverlays()
