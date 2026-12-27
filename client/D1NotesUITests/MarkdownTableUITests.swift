@@ -29,7 +29,7 @@ final class MarkdownTableUITests: XCTestCase {
         body.typeText("\nTable note.")
         RunLoop.current.run(until: Date().addingTimeInterval(1.4))
         XCTAssertTrue((editor().value as? String)?.contains("Table note.") ?? false)
-        XCTAssertTrue((editor().value as? String)?.contains("| Latte | 2 | $4.50 |") ?? false)
+        XCTAssertTrue((editor().value as? String)?.contains("| **Latte** | 2 | $4.50 |") ?? false)
 
         if app.buttons["BackButton"].exists {
             app.buttons["BackButton"].tap()
