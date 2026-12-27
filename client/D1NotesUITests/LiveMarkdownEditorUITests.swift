@@ -39,6 +39,9 @@ final class LiveMarkdownEditorUITests: XCTestCase {
         body.tap()
         body.typeText("# Hello\n**world**")
 
+        if !element("save-status").waitForExistence(timeout: 2) {
+            app.swipeUp()
+        }
         XCTAssertTrue(
             element("save-status").waitForExistence(timeout: 4)
                 || app.staticTexts["Saved"].waitForExistence(timeout: 2)

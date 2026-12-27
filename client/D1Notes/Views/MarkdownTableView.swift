@@ -36,6 +36,7 @@ final class MarkdownTableView: UIView {
     private var columnWidths: [CGFloat] = []
     private var rowHeights: [CGFloat] = []
     private var cellLabels: [[MarkdownTablePaddedLabel]] = []
+    private var rowBackgrounds: [UIView] = []
     private var lastWidth: CGFloat = 0
 
     override init(frame: CGRect) {
@@ -124,7 +125,9 @@ final class MarkdownTableView: UIView {
 
     private func rebuild(_ table: MarkdownTable, availableWidth: CGFloat) {
         cellLabels.flatMap { $0 }.forEach { $0.removeFromSuperview() }
+        rowBackgrounds.forEach { $0.removeFromSuperview() }
         cellLabels = []
+        rowBackgrounds = []
 
         let theme = MarkdownHighlighter.Theme.current(compatibleWith: traitCollection)
         var rows: [[MarkdownTableCell]] = [table.normalizedCells(for: table.header)]
@@ -162,6 +165,10 @@ final class MarkdownTableView: UIView {
         if total < availableWidth, total > 0 {
             let extra = availableWidth - total
             measured = measured.map { $0 + extra / CGFloat(measured.count) }
+            let filled = measured.reduce(0, +)
+            if filled < availableWidth, !measured.isEmpty {
+                measured[measured.count - 1] += availableWidth - filled
+            }
         }
         columnWidths = measured
 
@@ -179,13 +186,18 @@ final class MarkdownTableView: UIView {
         }
 
         for (rowIndex, cells) in attributedRows.enumerated() {
+            let rowBackground = UIView()
+            rowBackground.backgroundColor = backgroundColor(rowIndex: rowIndex)
+            grid.addSubview(rowBackground)
+            rowBackgrounds.append(rowBackground)
+
             var labels: [MarkdownTablePaddedLabel] = []
             for attributed in cells {
                 let label = MarkdownTablePaddedLabel()
                 label.numberOfLines = 0
                 label.attributedText = attributed
                 label.adjustsFontForContentSizeCategory = true
-                label.backgroundColor = backgroundColor(rowIndex: rowIndex)
+                label.backgroundColor = .clear
                 label.isAccessibilityElement = true
                 label.accessibilityIdentifier = rowIndex == 0 ? "markdown-table-header" : "markdown-table-cell"
                 grid.addSubview(label)
@@ -198,9 +210,13 @@ final class MarkdownTableView: UIView {
 
     private func layoutCells() {
         var y: CGFloat = 0
+        let tableWidth = max(columnWidths.reduce(0, +), grid.bounds.width)
         for (rowIndex, labels) in cellLabels.enumerated() {
             var x: CGFloat = 0
             let height = rowHeights.indices.contains(rowIndex) ? rowHeights[rowIndex] : 44
+            if rowBackgrounds.indices.contains(rowIndex) {
+                rowBackgrounds[rowIndex].frame = CGRect(x: 0, y: y, width: tableWidth, height: height)
+            }
             for (column, label) in labels.enumerated() {
                 let width = columnWidths.indices.contains(column) ? columnWidths[column] : 72
                 label.frame = CGRect(x: x, y: y, width: width, height: height)

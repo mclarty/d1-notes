@@ -20,6 +20,7 @@ final class MarkdownTableUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Item"].waitForExistence(timeout: 5) || app.staticTexts["Latte"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.staticTexts["Latte"].waitForExistence(timeout: 5), "Rendered table should show cell text instead of raw pipes")
 
+        table.tap()
         let body = editor()
         XCTAssertTrue(body.waitForExistence(timeout: 5))
         XCTAssertTrue((body.value as? String)?.contains("| Item | Qty | Price |") ?? false)
