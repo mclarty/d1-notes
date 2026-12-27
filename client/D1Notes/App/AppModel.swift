@@ -171,6 +171,26 @@ final class AppModel {
                 createdAt: now - 60_000,
                 updatedAt: now - 60_000
             ),
+            "note-table": DecryptedNote(
+                id: "note-table",
+                collectionId: "work",
+                title: "Table demo",
+                markdown: """
+                # Inventory
+
+                | Item | Qty | Price |
+                | :--- | :---: | ---: |
+                | **Latte** | 2 | $4.50 |
+                | Cookie | 1 | $2.00 |
+
+                Notes after the table.
+                """,
+                tags: ["work"],
+                shortSlug: nil,
+                isPublic: false,
+                createdAt: now - 30_000,
+                updatedAt: now - 30_000
+            ),
         ]
         selectedCollectionId = "all"
         selectedTag = nil
