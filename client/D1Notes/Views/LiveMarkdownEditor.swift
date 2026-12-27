@@ -200,8 +200,11 @@ final class LiveMarkdownTextView: UITextView, UIGestureRecognizerDelegate {
             editingTableLocation = nil
         }
 
-        renderedTables = tables.filter { $0.range.location != editingTableLocation }
-        applyAttributes(for: plainMarkdown)
+        let nextRendered = tables.filter { $0.range.location != editingTableLocation }
+        if nextRendered.map(\.range) != renderedTables.map(\.range) {
+            applyAttributes(for: plainMarkdown)
+        }
+        renderedTables = nextRendered
         applyRenderedTableAppearance()
         syncTableViews()
         layoutTableOverlays()
