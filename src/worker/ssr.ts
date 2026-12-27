@@ -67,6 +67,11 @@ function layout(opts: {
     article { background: var(--card); padding: 1.5rem; border-radius: 16px; }
     article img { max-width: 100%; height: auto; border-radius: 8px; }
     article pre { overflow:auto; padding: 1rem; border-radius: 8px; background: color-mix(in srgb, var(--fg) 8%, transparent); }
+    article .table-scroll { display:block; width:100%; max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; margin: 0.9rem 0; }
+    article table { width:max-content; min-width:100%; border-collapse:collapse; }
+    article th, article td { border:1px solid color-mix(in srgb, var(--fg) 16%, transparent); padding:0.4rem 0.55rem; text-align:left; vertical-align:top; }
+    article th { background: color-mix(in srgb, var(--fg) 8%, transparent); font-weight:650; }
+    article tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--fg) 4%, transparent); }
     ul.notes { list-style: none; padding: 0; }
     ul.notes li { margin: 0 0 1rem; padding: 1rem 1.1rem; background: var(--card); border-radius: 14px; }
     ul.notes a { text-decoration: none; color: inherit; }

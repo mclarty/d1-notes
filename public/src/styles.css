@@ -574,7 +574,45 @@ button:disabled { cursor: default; opacity: 0.45; }
   overflow-x: auto;
   max-width: 100%;
 }
+.note-editor .milkdown-table-block {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
 .markdown img { max-width: 100%; }
+.table-scroll {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 0.8rem 0;
+}
+.markdown table,
+.print-preview-body table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+}
+.markdown th,
+.markdown td,
+.print-preview-body th,
+.print-preview-body td {
+  border: 1px solid var(--line);
+  padding: 0.4rem 0.55rem;
+  text-align: left;
+  vertical-align: top;
+}
+.markdown th,
+.print-preview-body th {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  font-weight: 650;
+}
+.markdown tbody tr:nth-child(even) td,
+.print-preview-body tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+}
 .settings { width: min(52rem, calc(100% - 2rem)); margin: 1.5rem auto; }
 .setup-steps { display: flex; gap: 0.4rem; margin: 0 0 1rem; }
 .setup-steps span { flex: 1; height: 4px; border-radius: 99px; background: var(--line); }
@@ -621,12 +659,7 @@ button:disabled { cursor: default; opacity: 0.45; }
   border-radius: 12px;
   background: color-mix(in srgb, var(--fg) 8%, transparent);
 }
-.print-preview-body table { width: 100%; border-collapse: collapse; }
-.print-preview-body th, .print-preview-body td {
-  border: 1px solid var(--line);
-  padding: 0.4rem 0.55rem;
-  text-align: left;
-}
+.print-preview-body .table-scroll { margin: 0.8rem 0; }
 .print-preview-body blockquote {
   margin: 0.8rem 0;
   padding: 0.1rem 0 0.1rem 0.9rem;

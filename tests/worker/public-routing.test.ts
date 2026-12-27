@@ -51,6 +51,30 @@ describe("public SSR routing", () => {
     expect(await post.text()).toContain("<p>Hello</p>");
   });
 
+  it("styles published GFM tables and keeps a horizontal scroll wrapper", async () => {
+    const now = Date.now();
+    await env.DB.prepare(
+      `INSERT INTO notes (id, collection_id, ciphertext, iv, envelope, short_slug, is_public, created_at, updated_at)
+       VALUES ('note-table', 'col-blog', 'Y2lwaGVy', 'aXY', '{"kind":"dek","alg":"AES-256-GCM"}', 'inventory', 1, ?, ?)`,
+    )
+      .bind(now, now)
+      .run();
+    await env.DB.prepare(
+      `INSERT INTO public_notes (note_id, collection_id, short_slug, title, markdown, html, excerpt, published_at, updated_at)
+       VALUES ('note-table', 'col-blog', 'inventory', 'Inventory', '| Item | Qty |', '<div class="table-scroll"><table><thead><tr><th>Item</th><th>Qty</th></tr></thead><tbody><tr><td>Latte</td><td>2</td></tr></tbody></table></div>', 'Latte', ?, ?)`,
+    )
+      .bind(now, now)
+      .run();
+    const response = await exports.default.fetch("https://notes.example.com/inventory");
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).toContain('class="table-scroll"');
+    expect(body).toContain("<table>");
+    expect(body).toContain("Latte");
+    expect(body).toContain("overflow-x:auto");
+    expect(body).toContain("article table");
+  });
+
   it("hides unpublished collection hosts", async () => {
     const response = await exports.default.fetch("https://personal.example.com/");
     expect(response.status).toBe(404);

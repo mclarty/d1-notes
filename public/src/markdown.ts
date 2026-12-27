@@ -1,6 +1,7 @@
 import DOMPurify from "dompurify";
 import hljs from "highlight.js";
 import { marked } from "marked";
+import { wrapRenderedTables } from "./markdown-tables";
 
 marked.setOptions({ gfm: true, breaks: true });
 
@@ -15,7 +16,7 @@ export function renderMarkdown(markdown: string): string {
   template.content.querySelectorAll("a").forEach((anchor) => {
     anchor.setAttribute("rel", "noopener noreferrer");
   });
-  return template.innerHTML;
+  return wrapRenderedTables(template.innerHTML);
 }
 
 export function excerptFromMarkdown(markdown: string): string {

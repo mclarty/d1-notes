@@ -33,7 +33,7 @@ final class CryptoInteropTests: XCTestCase {
         XCTAssertTrue(model.authenticated)
         XCTAssertTrue(model.unlocked)
         XCTAssertEqual(model.collections.map(\.name), ["Paper Trail", "Work", "Blog"])
-        XCTAssertEqual(Set(model.visibleNotes.map(\.title)), ["Coffee receipt", "Standup notes"])
+        XCTAssertEqual(Set(model.visibleNotes.map(\.title)), ["Coffee receipt", "Standup notes", "Table demo"])
         model.selectedCollectionId = "paper-trail"
         XCTAssertEqual(model.visibleNotes.map(\.title), ["Coffee receipt"])
         model.selectedTag = "receipt"

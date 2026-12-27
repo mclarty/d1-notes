@@ -77,7 +77,7 @@ cd client
 xcodebuild test -scheme D1Notes -destination 'platform=iOS Simulator,name=iPhone 16' -quiet
 ```
 
-`D1NotesTests` decrypts fixtures produced by the PWA WebCrypto helpers, including collection DEK wraps, recovery-passphrase wraps, enrollment blobs, and KEM note envelopes, covers the live Markdown highlighter, and checks API token row revoke/revoked presentation. `D1NotesUITests` launches with `-UITesting` and checks compact iPhone drilldown, the single live Markdown editor with no Edit/Preview tabs, saving note edits, Settings collections/passkeys/API tokens, and notes-list swipe actions that mirror the note view.
+`D1NotesTests` decrypts fixtures produced by the PWA WebCrypto helpers, including collection DEK wraps, recovery-passphrase wraps, enrollment blobs, and KEM note envelopes, covers the live Markdown highlighter and GFM table parser, and checks API token row revoke/revoked presentation. `D1NotesUITests` launches with `-UITesting` and checks compact iPhone drilldown, the single live Markdown editor with no Edit/Preview tabs, rendered Markdown tables, saving note edits, Settings collections/passkeys/API tokens, and notes-list swipe actions that mirror the note view.
 
 ## Publishing
 
