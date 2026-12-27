@@ -70,6 +70,8 @@ function layout(opts: {
     article .table-scroll { display:block; width:100%; max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; margin: 0.9rem 0; }
     article table { width:max-content; min-width:100%; border-collapse:collapse; }
     article th, article td { border:1px solid color-mix(in srgb, var(--fg) 16%, transparent); padding:0.4rem 0.55rem; text-align:left; vertical-align:top; }
+    article th[align="center"], article td[align="center"], article th[style*="text-align: center"], article td[style*="text-align: center"] { text-align:center; }
+    article th[align="right"], article td[align="right"], article th[style*="text-align: right"], article td[style*="text-align: right"] { text-align:right; }
     article th { background: color-mix(in srgb, var(--fg) 8%, transparent); font-weight:650; }
     article tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--fg) 4%, transparent); }
     ul.notes { list-style: none; padding: 0; }

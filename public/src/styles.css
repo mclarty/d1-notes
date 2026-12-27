@@ -604,6 +604,26 @@ button:disabled { cursor: default; opacity: 0.45; }
   text-align: left;
   vertical-align: top;
 }
+.markdown th[align="center"],
+.markdown td[align="center"],
+.print-preview-body th[align="center"],
+.print-preview-body td[align="center"],
+.markdown th[style*="text-align: center"],
+.markdown td[style*="text-align: center"],
+.print-preview-body th[style*="text-align: center"],
+.print-preview-body td[style*="text-align: center"] {
+  text-align: center;
+}
+.markdown th[align="right"],
+.markdown td[align="right"],
+.print-preview-body th[align="right"],
+.print-preview-body td[align="right"],
+.markdown th[style*="text-align: right"],
+.markdown td[style*="text-align: right"],
+.print-preview-body th[style*="text-align: right"],
+.print-preview-body td[style*="text-align: right"] {
+  text-align: right;
+}
 .markdown th,
 .print-preview-body th {
   background: color-mix(in srgb, var(--fg) 7%, transparent);
