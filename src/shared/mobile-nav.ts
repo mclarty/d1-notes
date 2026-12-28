@@ -10,6 +10,7 @@ export type MobileNavEvent =
   | { type: "open-collection" }
   | { type: "open-tag" }
   | { type: "search"; query: string }
+  | { type: "cancel-search" }
   | { type: "select-note" }
   | { type: "new-note" }
   | { type: "back" }
@@ -59,6 +60,8 @@ export function reduceMobileNav(state: MobileNavState, event: MobileNavEvent): M
       return { pane: "list" };
     case "search":
       return event.query.trim() ? { pane: "list" } : state;
+    case "cancel-search":
+      return { pane: "collections" };
     case "select-note":
     case "new-note":
       return { pane: "editor" };

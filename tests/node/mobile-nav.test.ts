@@ -29,6 +29,11 @@ describe("mobile drilldown state transitions", () => {
     expect(reduceMobileNav(createMobileNavState(), { type: "search", query: "   " }).pane).toBe("collections");
   });
 
+  it("returns to collections when search is cancelled", () => {
+    expect(reduceMobileNav(createMobileNavState("list"), { type: "cancel-search" }).pane).toBe("collections");
+    expect(reduceMobileNav(createMobileNavState("collections"), { type: "cancel-search" }).pane).toBe("collections");
+  });
+
   it("opens the full editor for a new note", () => {
     expect(reduceMobileNav(createMobileNavState("list"), { type: "new-note" }).pane).toBe("editor");
     expect(reduceMobileNav(createMobileNavState(), { type: "new-note" }).pane).toBe("editor");

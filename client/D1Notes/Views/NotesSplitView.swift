@@ -1,10 +1,91 @@
 import SwiftUI
 import PhotosUI
+import UIKit
 import UniformTypeIdentifiers
 
 private enum CompactNotesRoute: Hashable {
     case notesList
     case editor
+}
+
+/// Keeps the notes search field from hiding the navigation bar, then restores
+/// that bar if SwiftUI leaves it hidden after search is cancelled or dismissed.
+private struct NotesSearchChromeModifier: ViewModifier {
+    @Binding var query: String
+    @State private var isPresented = false
+
+    func body(content: Content) -> some View {
+        content
+            .searchable(text: $query, isPresented: $isPresented, prompt: "Search notes")
+            .searchPresentationToolbarBehavior(.avoidHidingContent)
+            .toolbar(.visible, for: .navigationBar)
+            .background(NavigationBarSearchRestorer(searchPresented: isPresented))
+            .onChange(of: isPresented) { _, presented in
+                guard !presented else { return }
+                NavigationBarSearchRestorer.restoreVisibleNavigationBars()
+            }
+    }
+}
+
+private extension View {
+    func notesSearchChrome(query: Binding<String>) -> some View {
+        modifier(NotesSearchChromeModifier(query: query))
+    }
+}
+
+private struct NavigationBarSearchRestorer: UIViewControllerRepresentable {
+    var searchPresented: Bool
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        UIViewController()
+    }
+
+    func updateUIViewController(_ controller: UIViewController, context: Context) {
+        guard !searchPresented else { return }
+        DispatchQueue.main.async {
+            Self.restoreNavigationBar(from: controller)
+        }
+    }
+
+    static func restoreVisibleNavigationBars() {
+        DispatchQueue.main.async {
+            for scene in UIApplication.shared.connectedScenes {
+                guard let windowScene = scene as? UIWindowScene else { continue }
+                for window in windowScene.windows {
+                    restoreNavigationBars(in: window.rootViewController)
+                }
+            }
+        }
+    }
+
+    private static func restoreNavigationBar(from controller: UIViewController) {
+        var current: UIViewController? = controller
+        while let candidate = current {
+            if let navigation = candidate.navigationController {
+                navigation.setNavigationBarHidden(false, animated: false)
+                navigation.navigationBar.isHidden = false
+                return
+            }
+            current = candidate.parent
+        }
+        restoreVisibleNavigationBars()
+    }
+
+    private static func restoreNavigationBars(in controller: UIViewController?) {
+        guard let controller else { return }
+        if let navigation = controller as? UINavigationController {
+            navigation.setNavigationBarHidden(false, animated: false)
+            navigation.navigationBar.isHidden = false
+        }
+        if let navigation = controller.navigationController {
+            navigation.setNavigationBarHidden(false, animated: false)
+            navigation.navigationBar.isHidden = false
+        }
+        for child in controller.children {
+            restoreNavigationBars(in: child)
+        }
+        restoreNavigationBars(in: controller.presentedViewController)
+    }
 }
 
 struct NotesSplitView: View {
@@ -33,7 +114,7 @@ private struct RegularNotesSplitView: View {
             NoteEditorView()
         }
         .navigationSplitViewStyle(.balanced)
-        .searchable(text: $model.query, prompt: "Search notes")
+        .notesSearchChrome(query: $model.query)
         .sheet(isPresented: $model.showingSettings) {
             SettingsView()
         }
@@ -59,9 +140,11 @@ private struct CompactNotesView: View {
                     NoteListView(
                         usesCompactNavigation: true,
                         onSelectNote: { path.append(.editor) },
-                        onCreateNote: { openNewNote(includingList: false) }
+                        onCreateNote: { openNewNote(includingList: false) },
+                        onBackToSidebar: { popToSidebar() }
                     )
-                    .searchable(text: $model.query, prompt: "Search notes")
+                    .notesSearchChrome(query: $model.query)
+                    .navigationBarBackButtonHidden(false)
                 case .editor:
                     NoteEditorView()
                 }
@@ -75,6 +158,12 @@ private struct CompactNotesView: View {
     private func showNotesList() {
         if path.last != .notesList {
             path.append(.notesList)
+        }
+    }
+
+    private func popToSidebar() {
+        if !path.isEmpty {
+            path.removeAll()
         }
     }
 
@@ -224,6 +313,7 @@ struct NoteListView: View {
     var usesCompactNavigation = false
     var onSelectNote: (() -> Void)?
     var onCreateNote: (() -> Void)?
+    var onBackToSidebar: (() -> Void)?
 
     @State private var pendingDelete: DecryptedNote?
     @State private var moreNote: DecryptedNote?
@@ -327,6 +417,7 @@ struct NoteListView: View {
 
     private var compactList: some View {
         List {
+            compactSidebarBackRow
             refreshStatusRow
             tagFilterChip
             if model.visibleNotes.isEmpty {
@@ -393,6 +484,16 @@ struct NoteListView: View {
         }
         .refreshable {
             await model.refreshNotes()
+        }
+    }
+
+    @ViewBuilder
+    private var compactSidebarBackRow: some View {
+        if usesCompactNavigation, let onBackToSidebar {
+            Button(action: onBackToSidebar) {
+                Label("Collections", systemImage: "chevron.left")
+            }
+            .accessibilityIdentifier("notes-list-back")
         }
     }
 

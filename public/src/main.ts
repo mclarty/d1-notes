@@ -1169,10 +1169,16 @@ function tagFilterChipHtml(): string {
 function listHeadHtml(): string {
   return `
     <header class="list-head">
-      <button id="listBackBtn" class="icon-btn mobile-back" type="button" aria-label="Back to collections" title="Back">${iconSvg("back")}</button>
-      <strong class="list-title">${escapeHtml(activeListTitle())}</strong>
-      ${tagFilterChipHtml()}
-      <button id="listNewNoteBtn" class="ghost list-new-note" type="button">New Note</button>
+      <div class="list-head-row">
+        <button id="listBackBtn" class="icon-btn mobile-back" type="button" aria-label="Back to collections" title="Back">${iconSvg("back")}</button>
+        <strong class="list-title">${escapeHtml(activeListTitle())}</strong>
+        ${tagFilterChipHtml()}
+        <button id="listNewNoteBtn" class="ghost list-new-note" type="button">New Note</button>
+      </div>
+      <div class="list-search-row">
+        <input id="listSearch" class="search list-search" placeholder="Search notes" value="${escapeAttr(state.query)}" />
+        ${state.query.trim() ? `<button id="listSearchCancel" class="ghost list-search-cancel" type="button">Cancel</button>` : ""}
+      </div>
     </header>`;
 }
 
@@ -1213,6 +1219,48 @@ function bindMobileBackButtons() {
   if (editorBack) editorBack.onclick = () => void goMobileBack();
   if (listNew) listNew.onclick = () => void startNewNote();
   if (clearTag) clearTag.onclick = () => clearSelectedTagFilter();
+  bindSearchInputs();
+}
+
+function bindSearchInputs() {
+  for (const selector of ["#search", "#listSearch"]) {
+    const input = document.querySelector<HTMLInputElement>(selector);
+    if (!input) continue;
+    input.oninput = (event) => {
+      applySearchQuery((event.target as HTMLInputElement).value, input.id);
+    };
+  }
+  const cancel = document.querySelector<HTMLButtonElement>("#listSearchCancel");
+  if (cancel) cancel.onclick = () => cancelMobileSearch();
+}
+
+function applySearchQuery(query: string, sourceId?: string) {
+  const listSearch = document.querySelector<HTMLInputElement>("#listSearch");
+  const restoreListFocus = sourceId === "listSearch";
+  const selectionStart = restoreListFocus ? (listSearch?.selectionStart ?? query.length) : null;
+  state.query = query;
+  resetListPage();
+  syncSearchInputs(sourceId);
+  refreshNoteList();
+  if (restoreListFocus) {
+    const next = document.querySelector<HTMLInputElement>("#listSearch");
+    next?.focus();
+    if (selectionStart != null) next?.setSelectionRange(selectionStart, selectionStart);
+  }
+  if (isMobileLayout()) applyMobileNav({ type: "search", query: state.query });
+}
+
+function syncSearchInputs(exceptId?: string) {
+  for (const selector of ["#search", "#listSearch"]) {
+    const input = document.querySelector<HTMLInputElement>(selector);
+    if (!input || input.id === exceptId) continue;
+    if (input.value !== state.query) input.value = state.query;
+  }
+}
+
+function cancelMobileSearch() {
+  applySearchQuery("");
+  if (isMobileLayout()) applyMobileNav({ type: "cancel-search" });
 }
 
 function syncTagFilterButtons() {
@@ -1559,12 +1607,7 @@ function renderApp() {
       ${editorHtml}
     </div>`;
 
-  document.querySelector("#search")?.addEventListener("input", (event) => {
-    state.query = (event.target as HTMLInputElement).value;
-    resetListPage();
-    refreshNoteList();
-    if (isMobileLayout()) applyMobileNav({ type: "search", query: state.query });
-  });
+  bindSearchInputs();
   bindSidebarSections();
   bindCollectionFilters();
   bindTagFilters();
